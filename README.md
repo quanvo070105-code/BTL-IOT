@@ -28,4 +28,8 @@ python gateway.py                 # mac dinh socket://127.0.0.1:7777
 python gateway.py --port COM5     # khi dung Sink Node that
 ```
 
+Giao dien local (T10): khi gateway chay, mo http://localhost:8080 de xem so do va bat/tat relay ngay ca khi mat Internet (`--ui-port 0` de tat).
+
+RuleChain tu dong (T12): import `coreiot/rulechain_greenhouse_automation.json` vao CoreIOT, roi noi tu Root Rule Chain (Post telemetry) sang chain nay.
+
 Dinh dang goi tin: xem `shared/serial_samples.jsonl` va tai lieu "Dac ta dinh dang du lieu".

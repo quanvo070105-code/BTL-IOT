@@ -1,0 +1,121 @@
+{
+  "ruleChain": {
+    "additionalInfo": {
+      "description": "T12 - Tu dong bat quat/bom khi nong kho, bat LED khi troi toi (chi khi mode = auto)"
+    },
+    "name": "Greenhouse Automation",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "externalId": null
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 300,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Lay mode + trang thai relay",
+        "debugMode": false,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [
+            "pump",
+            "fan",
+            "led"
+          ],
+          "sharedAttributeNames": [
+            "mode"
+          ],
+          "serverAttributeNames": [],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "externalId": null
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 600,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Auto + can doi trang thai?",
+        "debugMode": false,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Chi xu ly khi dang o che do AUTO va goi tin co nhan AI (tu Node nha kinh)\nvar mode = metadata.shared_mode;\nvar auto = (mode == 'true' || mode == 'auto');\nif (!auto || msg.ai_label == null) {\n    return false;\n}\nvar hot = (msg.ai_label == 'hot_dry');\nvar fan = (metadata.cs_fan == 'true');\nvar pump = (metadata.cs_pump == 'true');\nvar led = (metadata.cs_led == 'true');\nvar wantLed = led;\nif (msg.light != null) {\n    if (msg.light < 20) { wantLed = true; }\n    else if (msg.light > 30) { wantLed = false; }\n}\n// Chi di tiep khi can doi trang thai, tranh gui lenh lap lai moi 5 s\nreturn (fan != hot) || (pump != hot) || (led != wantLed);",
+          "jsScript": "return true;"
+        },
+        "externalId": null
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Tao lenh setFan/setPump/setLed",
+        "debugMode": false,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Sinh lenh RPC cho tung thiet bi can doi trang thai\nvar hot = (msg.ai_label == 'hot_dry');\nvar fan = (metadata.cs_fan == 'true');\nvar pump = (metadata.cs_pump == 'true');\nvar led = (metadata.cs_led == 'true');\nvar wantLed = led;\nif (msg.light != null) {\n    if (msg.light < 20) { wantLed = true; }\n    else if (msg.light > 30) { wantLed = false; }\n}\nvar out = [];\nif (fan != hot) {\n    out.push({msg: {method: 'setFan', params: {value: hot, by: 'rule'}}, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'});\n}\nif (pump != hot) {\n    out.push({msg: {method: 'setPump', params: {value: hot, by: 'rule'}}, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'});\n}\nif (led != wantLed) {\n    out.push({msg: {method: 'setLed', params: {value: wantLed, by: 'rule'}}, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'});\n}\nreturn out;",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};"
+        },
+        "externalId": null
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1200,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Gui RPC xuong thiet bi",
+        "debugMode": false,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 20
+        },
+        "externalId": null
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "True"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

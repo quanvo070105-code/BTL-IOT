@@ -1,4 +1,4 @@
-"""IoT Gateway (ban 0.2): Sink Node <-> MQTT Gateway API cua CoreIOT, ca 2 chieu.
+"""IoT Gateway (ban 0.3): Sink Node <-> MQTT Gateway API cua CoreIOT, ca 2 chieu.
 
 Chieu len : dong JSON 'tele'/'ble'/'ack' -> v1/gateway/telemetry, attributes.
 Chieu xuong: v1/gateway/rpc (setPump/setFan/setLed/get*/getStatus) va
@@ -54,6 +54,7 @@ class Gateway:
         self.mode: dict[str, str] = {"GH_NODE_01": "manual"}
         self.cmd_seq = 0
         self.pending: dict[int, dict] = {}    # seq lenh -> thong tin RPC dang cho ack
+        self.mqtt_ok = False
 
         if dry:
             return
@@ -63,19 +64,55 @@ class Gateway:
         self.client.username_pw_set(TOKEN)
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message
-        self.client.on_disconnect = lambda *a: print("# MQTT mat ket noi, dang thu lai...")
+        self.client.on_disconnect = self._on_disconnect
         self.client.reconnect_delay_set(min_delay=1, max_delay=30)
         self.client.connect_async(HOST, PORT, keepalive=60)
         self.client.loop_start()
 
+    # ================= giao dien local (T10) =================
+    def snapshot(self) -> dict:
+        """Trang thai hien tai cho giao dien local."""
+        with self.lock:
+            snap = {name: dict(vals) for name, vals in self.latest.items()}
+            snap["mode"] = self.mode.get("GH_NODE_01", "manual")
+        snap["online"] = self.is_online(1)
+        snap["mqtt"] = self.dry or self.mqtt_ok
+        return snap
+
+    def local_command(self, target, value) -> dict:
+        """Lenh tu giao dien local: van chay duoc khi mat Internet."""
+        device = "GH_NODE_01"
+        if target == "mode":
+            if value not in ("auto", "manual"):
+                return {"ok": False, "err": "bad_param"}
+            with self.lock:
+                self.mode[device] = value
+            print(f"# [local] che do -> {value}")
+            self.send_cmd(device, "mode", 1 if value == "auto" else 0, rpc_id=None)
+            return {"ok": True}
+        if target not in ("pump", "fan", "led") or not isinstance(value, bool):
+            return {"ok": False, "err": "bad_param"}
+        if self.mode.get(device, "manual") == "auto":
+            return {"ok": False, "err": "locked_auto (chuyen sang MANUAL truoc)"}
+        if not self.is_online(1):
+            return {"ok": False, "err": "node_offline"}
+        print(f"# [local] {target} -> {value}")
+        self.send_cmd(device, target, 1 if value else 0, rpc_id=None)
+        return {"ok": True}
+
     # ================= MQTT =================
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         print(f"# MQTT ket noi {HOST}:{PORT}: {reason_code}")
+        self.mqtt_ok = not reason_code.is_failure
         with self.lock:
             self.connected.clear()  # bao lai cac node sau khi ket noi lai
         client.subscribe("v1/gateway/rpc", qos=1)
         client.subscribe("v1/gateway/attributes", qos=1)
         client.subscribe("v1/gateway/attributes/response", qos=1)
+
+    def _on_disconnect(self, *args):
+        self.mqtt_ok = False
+        print("# MQTT mat ket noi, dang thu lai...")
 
     def _on_message(self, client, userdata, msg):
         try:
@@ -330,8 +367,12 @@ def main() -> None:
                     help="COM5 cho Sink that, hoac socket://127.0.0.1:7777 cho fake_sink")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--dry", action="store_true", help="Chi in ra, khong gui MQTT")
+    ap.add_argument("--ui-port", type=int, default=8080, help="Cong giao dien local, 0 = tat")
     args = ap.parse_args()
     gw = Gateway(args.port, args.baud, args.dry)
+    if args.ui_port:
+        from local_ui import start_local_ui
+        start_local_ui(gw, args.ui_port)
     try:
         gw.run()
     except KeyboardInterrupt:
