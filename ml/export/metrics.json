@@ -1,0 +1,39 @@
+{
+  "source": "UCI Occupancy Detection (LuisM78/Occupancy-detection-data)",
+  "window_min": 15,
+  "horizon_min": 10,
+  "threshold_C": 0.08,
+  "n_train": 14921,
+  "n_test": 2641,
+  "accuracy_float": 0.7739,
+  "accuracy_int8": 0.7728,
+  "accuracy_baseline_slope": 0.7452,
+  "macro_f1_int8": 0.6779,
+  "macro_f1_baseline": 0.6322,
+  "warming_recall_int8": 0.706,
+  "warming_recall_baseline": 0.5824,
+  "confusion_matrix_int8": [
+    [
+      193,
+      173,
+      6
+    ],
+    [
+      167,
+      1591,
+      147
+    ],
+    [
+      1,
+      106,
+      257
+    ]
+  ],
+  "labels": [
+    "cooling",
+    "stable",
+    "warming"
+  ],
+  "model_size_bytes": 5000,
+  "params": 1443
+}

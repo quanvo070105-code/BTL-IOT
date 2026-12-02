@@ -10,6 +10,7 @@ Cach chay:
   them --dry de chi in ra, khong gui MQTT
 """
 import argparse
+import csv
 import json
 import os
 import threading
@@ -55,6 +56,7 @@ class Gateway:
         self.cmd_seq = 0
         self.pending: dict[int, dict] = {}    # seq lenh -> thong tin RPC dang cho ack
         self.mqtt_ok = False
+        self.log_path = None                  # --log: ghi telemetry ra CSV de train TinyML
 
         if dry:
             return
@@ -68,6 +70,19 @@ class Gateway:
         self.client.reconnect_delay_set(min_delay=1, max_delay=30)
         self.client.connect_async(HOST, PORT, keepalive=60)
         self.client.loop_start()
+
+    # ================= thu du lieu cho TinyML (T05) =================
+    LOG_COLS = ["ts", "temp", "humi", "light", "ai_label", "pump", "fan", "led", "mode"]
+
+    def log_row(self, msg: dict) -> None:
+        new = not os.path.exists(self.log_path)
+        os.makedirs(os.path.dirname(os.path.abspath(self.log_path)), exist_ok=True)
+        with open(self.log_path, "a", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(self.LOG_COLS)
+            row = [time.strftime("%Y-%m-%d %H:%M:%S")] + [msg.get(k, "") for k in self.LOG_COLS[1:]]
+            w.writerow(row)
 
     # ================= giao dien local (T10) =================
     def snapshot(self) -> dict:
@@ -285,6 +300,8 @@ class Gateway:
             self.latest.setdefault(name, {}).update(values)
         self.publish("v1/gateway/telemetry",
                      {name: [{"ts": int(time.time() * 1000), "values": values}]})
+        if self.log_path and node == 1:
+            self.log_row(msg)
         self.update_state(node, msg)
         print(f"-> {name} {values}")
 
@@ -368,8 +385,12 @@ def main() -> None:
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--dry", action="store_true", help="Chi in ra, khong gui MQTT")
     ap.add_argument("--ui-port", type=int, default=8080, help="Cong giao dien local, 0 = tat")
+    ap.add_argument("--log", help="Ghi telemetry Node nha kinh ra CSV, vd ../ml/data/greenhouse.csv")
     args = ap.parse_args()
     gw = Gateway(args.port, args.baud, args.dry)
+    if args.log:
+        gw.log_path = args.log
+        print(f"# Ghi du lieu vao {args.log}")
     if args.ui_port:
         from local_ui import start_local_ui
         start_local_ui(gw, args.ui_port)
