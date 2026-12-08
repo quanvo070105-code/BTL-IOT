@@ -16,6 +16,9 @@ import os
 import threading
 import time
 
+from history_store import HistoryStore
+from assistant import GreenhouseAssistant
+
 import paho.mqtt.client as mqtt
 import serial
 from dotenv import load_dotenv
@@ -41,7 +44,7 @@ ACK_ERR = {1: "bad_param", 2: "locked_auto", 3: "node_offline"}
 
 
 class Gateway:
-    def __init__(self, port_url: str, baud: int, dry: bool):
+    def __init__(self, port_url: str, baud: int, dry: bool, history_db: str = "history.db"):
         self.port_url, self.baud, self.dry = port_url, baud, dry
         self.ser = None
         self.ser_lock = threading.Lock()
@@ -57,6 +60,35 @@ class Gateway:
         self.pending: dict[int, dict] = {}    # seq lenh -> thong tin RPC dang cho ack
         self.mqtt_ok = False
         self.log_path = None                  # --log: ghi telemetry ra CSV de train TinyML
+
+        # History and LLM are add-on services. Failure to initialize either one
+        # must not prevent the original Sink JSON receive path from starting.
+        self.history = None
+        self.assistant = None
+        self._active_alerts: set[tuple[int, str]] = set()
+        history_candidate = None
+        try:
+            history_candidate = HistoryStore(history_db)
+            self.history = history_candidate
+            self._active_alerts = self.history.active_alerts()
+            self.assistant = GreenhouseAssistant(self.history, self.snapshot, self.assistant_control)
+            print(f"# History SQLite: {self.history.db_path}")
+            if not self.assistant.available:
+                if self.assistant.import_error:
+                    print(f"# Virtual Assistant: Google Gen AI SDK unavailable: {self.assistant.import_error}")
+                else:
+                    print("# Virtual Assistant: chua cau hinh GEMINI_API_KEY (history van duoc luu)")
+            else:
+                print(f"# Virtual Assistant: model {self.assistant.model}")
+        except Exception as exc:  # optional history/assistant must not break Sink intake
+            print(f"# Khong khoi tao duoc history/assistant: {exc}. Gateway van tiep tuc nhan JSON.")
+            if history_candidate is not None:
+                try:
+                    history_candidate.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            self.history = None
+            self.assistant = None
 
         if dry:
             return
@@ -94,6 +126,11 @@ class Gateway:
         snap["mqtt"] = self.dry or self.mqtt_ok
         return snap
 
+    def ask_assistant(self, message: str) -> str:
+        if self.assistant is None:
+            raise RuntimeError("History/Assistant service is unavailable. Check Gateway startup log.")
+        return self.assistant.ask(message)
+
     def local_command(self, target, value) -> dict:
         """Lenh tu giao dien local: van chay duoc khi mat Internet."""
         device = "GH_NODE_01"
@@ -114,7 +151,89 @@ class Gateway:
         print(f"# [local] {target} -> {value}")
         self.send_cmd(device, target, 1 if value else 0, rpc_id=None)
         return {"ok": True}
+    def assistant_control(self, target: str, value: bool) -> dict:
+        """Execute AI command and wait for Sink ACK."""
 
+        if target not in ("pump", "fan", "led"):
+            return {"ok": False, "err": "bad_param"}
+
+        if type(value) is not bool:
+            return {"ok": False, "err": "bad_param"}
+
+        device = "GH_NODE_01"
+
+        # 1. Check current mode
+        with self.lock:
+            current_mode = self.mode.get(device, "manual")
+
+        if current_mode != "manual":
+            return {
+                "ok": False,
+                "err": "locked_auto"
+            }
+
+        # 2. Check node availability
+        if not self.is_online(1):
+            return {
+                "ok": False,
+                "err": "node_offline"
+            }
+
+        # 3. Check Serial connection
+        if self.ser is None:
+            return {
+                "ok": False,
+                "err": "serial_disconnected"
+            }
+
+        # 4. Create ACK completion event
+        completion = {
+            "event": threading.Event(),
+            "result": None
+        }
+
+        # 5. Send command
+        seq = self.send_cmd(
+            device,
+            target,
+            1 if value else 0,
+            rpc_id=None,
+            completion=completion
+            )
+
+        if seq is None:
+            return completion["result"] or {
+                "ok": False,
+                "err": "serial_write_failed"
+            }
+
+        # 6. Wait for ACK
+        if not completion["event"].wait(ACK_TIMEOUT_S + 0.8):
+            with self.lock:
+                self.pending.pop(seq, None)
+
+            return {
+                "ok": False,
+                "err": "ack_timeout"
+            }
+
+        result = completion["result"] or {
+            "ok": False,
+            "err": "empty_ack_result"
+        }
+
+        if not result.get("ok"):
+            return result
+
+        # 7. Return confirmed logical state
+        return {
+            "ok": True,
+            "acknowledged": True,
+            "target": target,
+            "requested_state": "ON" if value else "OFF",
+            "reported_state": result.get(target),
+            "physical_output": "disabled_in_current_firmware_config"
+        }
     # ================= MQTT =================
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         print(f"# MQTT ket noi {HOST}:{PORT}: {reason_code}")
@@ -215,42 +334,113 @@ class Gateway:
 
         self.rpc_reply(device, rpc_id, {"ok": False, "err": "bad_param"})
 
-    def send_cmd(self, device: str, target: str, value: int, rpc_id) -> None:
+    def send_cmd(self, device, target, value, rpc_id, completion=None):
+
         with self.lock:
             self.cmd_seq = (self.cmd_seq + 1) % 65536
             seq = self.cmd_seq
-            self.pending[seq] = {"device": device, "rpc_id": rpc_id, "target": target, "t": time.time()}
-        line = json.dumps({"t": "cmd", "node": NODE_OF[device], "seq": seq,
-                           "target": target, "value": value}, separators=(",", ":"))
-        print(f"-> {line}")
-        self.write_line(line)
 
-    def write_line(self, line: str) -> None:
+            self.pending[seq] = {
+                "device": device,
+                "rpc_id": rpc_id,
+                "target": target,
+                "t": time.time(),
+                "completion": completion
+            }
+
+        line = json.dumps({
+            "t": "cmd",
+            "node": NODE_OF[device],
+            "seq": seq,
+            "target": target,
+            "value": value
+        }, separators=(",", ":"))
+
+        print(f"-> {line}")
+
+        if not self.write_line(line):
+
+            with self.lock:
+                self.pending.pop(seq, None)
+
+            result = {
+                "ok": False,
+                "err": "serial_write_failed"
+            }
+
+            if completion is not None:
+                completion["result"] = result
+                completion["event"].set()
+            else:
+                self.rpc_reply(device, rpc_id, result)
+
+            return None
+
+        return seq
+
+    def write_line(self, line: str) -> bool:
+
         with self.ser_lock:
+
             if self.ser is None:
-                print("# Chua co ket noi Serial, bo lenh")
-                return
+                print("# Chua co ket noi Serial")
+                return False
+
             try:
                 self.ser.write((line + "\n").encode())
-            except Exception as e:  # noqa: BLE001
+                return True
+
+            except Exception as e:
                 print(f"# Loi ghi Serial: {e}")
+                return False
 
     def on_ack(self, msg: dict) -> None:
+
         node = msg.get("node")
+
         if node in DEVICES:
-            self.update_state(node, msg)
+            self.update_state(
+                node,
+                msg,
+                source="sink_ack"
+            )
+
         with self.lock:
             p = self.pending.pop(msg.get("ack_seq"), None)
+
         if p is None:
             return
+
         status = msg.get("status", 1)
+
         if status == 0:
             data = {"ok": True}
+
             if p["target"] in msg:
                 data[p["target"]] = msg[p["target"]]
-            self.rpc_reply(p["device"], p["rpc_id"], data)
+
         else:
-            self.rpc_reply(p["device"], p["rpc_id"], {"ok": False, "err": ACK_ERR.get(status, "bad_param")})
+            data = {
+                "ok": False,
+                "err": ACK_ERR.get(status, "bad_param")
+            }
+
+        completion = p.get("completion")
+
+        if completion is not None:
+
+            if status == 0:
+                data["acknowledged"] = True
+
+            completion["result"] = data
+            completion["event"].set()
+
+        else:
+            self.rpc_reply(
+                p["device"],
+                p["rpc_id"],
+                data
+            )
 
     # ================= chieu len =================
     def ensure_connected(self, name: str, profile: str) -> None:
@@ -263,15 +453,39 @@ class Gateway:
             self.publish("v1/gateway/attributes/request",
                          {"id": 1, "device": name, "client": False, "key": "mode"})
 
-    def update_state(self, node: int, msg: dict) -> None:
+    @staticmethod
+    def _state_label(value):
+        if isinstance(value, bool):
+            return "ON" if value else "OFF"
+        if value in (0, 1):
+            return "ON" if value == 1 else "OFF"
+        return str(value)
+
+    def update_state(self, node: int, msg: dict, source: str = "sink_telemetry") -> None:
         name, profile = DEVICES[node]
         self.ensure_connected(name, profile)
         attrs = {k: msg[k] for k in ATTR_KEYS if k in msg}
+        transitions = []
         with self.lock:
             self.latest.setdefault(name, {}).update(attrs)
-            changed = attrs and attrs != self.last_attrs.get(name)
+            previous = dict(self.last_attrs.get(name, {}))
+            changed = bool(attrs) and any(k not in previous or previous[k] != v for k, v in attrs.items())
             if changed:
-                self.last_attrs[name] = attrs
+                merged = dict(previous)
+                merged.update(attrs)
+                self.last_attrs[name] = merged
+                for key in ("pump", "fan", "led"):
+                    if key in attrs and (key not in previous or previous[key] != attrs[key]):
+                        old_state = self._state_label(previous[key]) if key in previous else "UNKNOWN"
+                        new_state = self._state_label(attrs[key])
+                        transitions.append((key, old_state, new_state))
+        # Database writes are queued by HistoryStore and never block Serial reading.
+        if self.history:
+            for device, old_state, new_state in transitions:
+                self.history.record_device_state(
+                    device, old_state, new_state, source,
+                    {"node": node, "device_name": name},
+                )
         if changed:
             self.publish("v1/gateway/attributes", {name: attrs})
 
@@ -294,16 +508,80 @@ class Gateway:
         self.last_seq[node] = seq
         self.last_seen[node] = time.time()
 
+        # Persist the already-parsed Sink message asynchronously. This is
+        # deliberately downstream of JSON parsing/node validation.
+        if self.history:
+            try:
+                self.history.record_telemetry(msg)
+                self._refresh_history_alerts(node, msg)
+            except Exception as exc:  # never let history errors interrupt telemetry forwarding
+                print(f"# History enqueue/alert error (ignored; telemetry forwarding continues): {exc}")
+
         self.ensure_connected(name, profile)
         values = {k: msg[k] for k in TELE_KEYS[node] if k in msg}
+        # RuleChain dieu khien GH_NODE_01 can soil_moist cung message voi
+        # temp/humi/light. Soil BLE van duoc publish rieng cho SOIL_BLE_01,
+        # nhung copy gia tri moi nhat vao telemetry greenhouse de RuleChain
+        # khong phai join hai device trong ThingsBoard.
+        if node == 1:
+            with self.lock:
+                soil = self.latest.get("SOIL_BLE_01", {}).get("soil_moist")
+            if soil is not None:
+                values["soil_moist"] = soil
         with self.lock:
             self.latest.setdefault(name, {}).update(values)
         self.publish("v1/gateway/telemetry",
                      {name: [{"ts": int(time.time() * 1000), "values": values}]})
         if self.log_path and node == 1:
             self.log_row(msg)
-        self.update_state(node, msg)
+        self.update_state(node, msg, source="sink_telemetry")
         print(f"-> {name} {values}")
+
+    @staticmethod
+    def _number_or_none(value):
+        try:
+            return None if value is None else float(value)
+        except (TypeError, ValueError):
+            return None
+
+    def _refresh_history_alerts(self, node: int, msg: dict) -> None:
+        """Record alert start/clear edges using the existing RuleChain thresholds."""
+        if not self.history:
+            return
+        # A new valid packet also resolves a previously recorded offline alert.
+        offline_key = (node, "node_offline")
+        if offline_key in self._active_alerts:
+            self._active_alerts.remove(offline_key)
+            self.history.resolve_alert(node, "node_offline")
+        conditions = {}
+        if node == 1:
+            temp, humi = self._number_or_none(msg.get("temp")), self._number_or_none(msg.get("humi"))
+            if temp is not None and humi is not None:
+                conditions["hot_dry"] = (temp >= 34 and humi < 50,
+                                          "warning", "Nhiet do >= 34 C va do am khong khi < 50%")
+            ai_label, ai_conf = msg.get("ai_label"), self._number_or_none(msg.get("ai_conf"))
+            if ai_label is not None:
+                conditions["ai_warming"] = (ai_label == "warming" and (ai_conf is None or ai_conf >= 0.70),
+                                             "warning", "TinyML du bao xu huong warming")
+            light = self._number_or_none(msg.get("light"))
+            if light is not None:
+                conditions["low_light"] = (light < 20, "info", "Do sang < 20%")
+        elif node == 2:
+            soil = self._number_or_none(msg.get("soil_moist"))
+            if soil is not None:
+                conditions["soil_dry"] = (soil < 30, "warning", "Do am dat < 30%")
+
+        for alert_type, (active, severity, message) in conditions.items():
+            key = (node, alert_type)
+            if active and key not in self._active_alerts:
+                self._active_alerts.add(key)
+                self.history.trigger_alert(
+                    node, alert_type, severity, message,
+                    {k: msg.get(k) for k in ("temp", "humi", "light", "soil_moist", "ai_label", "ai_conf") if k in msg},
+                )
+            elif not active and key in self._active_alerts:
+                self._active_alerts.remove(key)
+                self.history.resolve_alert(node, alert_type)
 
     def handle_line(self, line: str) -> None:
         line = line.strip()
@@ -313,6 +591,9 @@ class Gateway:
             msg = json.loads(line)
         except json.JSONDecodeError:
             print(f"# Dong khong phai JSON: {line[:80]}")
+            return
+        if not isinstance(msg, dict):
+            print("# Bo qua JSON khong phai object")
             return
         t = msg.get("t")
         if t == "hello":
@@ -329,8 +610,27 @@ class Gateway:
             expired = [s for s, p in self.pending.items() if now - p["t"] > ACK_TIMEOUT_S]
             expired_p = [self.pending.pop(s) for s in expired]
         for p in expired_p:
+
             print(f"# Het thoi gian cho ack: {p['target']}")
-            self.rpc_reply(p["device"], p["rpc_id"], {"ok": False, "err": "node_offline"})
+
+            timeout_result = {
+                "ok": False,
+                "err": "ack_timeout"
+            }
+
+            completion = p.get("completion")
+
+            if completion is not None:
+
+                completion["result"] = timeout_result
+                completion["event"].set()
+
+            else:
+                self.rpc_reply(
+                    p["device"],
+                    p["rpc_id"],
+                    {"ok": False, "err": "node_offline"}
+                )
         for node, (name, _) in DEVICES.items():
             if node in self.last_seen and not self.is_online(node):
                 with self.lock:
@@ -339,6 +639,15 @@ class Gateway:
                 if was:
                     print(f"# {name} offline")
                     self.publish("v1/gateway/disconnect", {"device": name})
+                    if self.history:
+                        key = (node, "node_offline")
+                        if key not in self._active_alerts:
+                            self._active_alerts.add(key)
+                            self.history.trigger_alert(
+                                node, "node_offline", "warning",
+                                f"{name} khong gui du lieu trong {OFFLINE_S[node]} giay",
+                                {"device_name": name, "offline_after_seconds": OFFLINE_S[node]},
+                            )
 
     # ================= vong lap chinh =================
     def open_port(self):
@@ -386,8 +695,9 @@ def main() -> None:
     ap.add_argument("--dry", action="store_true", help="Chi in ra, khong gui MQTT")
     ap.add_argument("--ui-port", type=int, default=8080, help="Cong giao dien local, 0 = tat")
     ap.add_argument("--log", help="Ghi telemetry Node nha kinh ra CSV, vd ../ml/data/greenhouse.csv")
+    ap.add_argument("--history-db", default="history.db", help="SQLite history database (default: history.db)")
     args = ap.parse_args()
-    gw = Gateway(args.port, args.baud, args.dry)
+    gw = Gateway(args.port, args.baud, args.dry, history_db=args.history_db)
     if args.log:
         gw.log_path = args.log
         print(f"# Ghi du lieu vao {args.log}")
@@ -398,6 +708,9 @@ def main() -> None:
         gw.run()
     except KeyboardInterrupt:
         print(f"# Dung. Goi mat theo node: {gw.lost}")
+    finally:
+        if gw.history:
+            gw.history.close()
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
-// protocol.h - dinh dang goi ESP-NOW dung chung cho Node va Sink
-// Theo tai lieu "Dac ta dinh dang du lieu" (chang 1). Sua file nay thi phai
-// copy lai vao firmware/sink_node/ va firmware/node_greenhouse/.
+// protocol.h - dinh dang goi ESP-NOW/BLE dung chung cho Node va Sink.
+// Node/Sink include truc tiep file nay qua PlatformIO build_flags -I.../shared.
+// PROTO_VER 2 doi y nghia ai_label sang cooling/stable/warming/not_ready.
 #pragma once
 #include <stdint.h>
 
-#define PROTO_VER      1
+#define PROTO_VER      2  // v2: AI label semantics are cooling/stable/warming/not_ready
 #define ESPNOW_CHANNEL 1
 
 #define NODE_ID_SINK       0x00
@@ -16,7 +16,7 @@ enum MsgType : uint8_t {
   MSG_ACK       = 0x11,   // Node -> Sink
 };
 
-enum AiLabel : uint8_t { AI_OPTIMAL = 0, AI_HOT_DRY = 1, AI_COLD_HUMID = 2, AI_WARNING = 3 };
+enum AiLabel : uint8_t { AI_COOLING = 0, AI_STABLE = 1, AI_WARMING = 2, AI_NOT_READY = 3 };
 
 enum Target : uint8_t { TGT_PUMP = 1, TGT_FAN = 2, TGT_LED = 3, TGT_MODE = 4 };
 
@@ -45,7 +45,7 @@ typedef struct __attribute__((packed)) {
   int16_t  temp_x10;  // 31.2 C -> 312
   uint16_t humi_x10;  // 65.0 % -> 650
   uint8_t  light;     // 0..100 %
-  uint8_t  ai_label;  // AiLabel
+  uint8_t  ai_label;  // AiLabel: 0 cooling, 1 stable, 2 warming, 3 not_ready
   uint8_t  ai_conf;   // 0..100 (%)
   uint8_t  state;     // bit ST_*
 } TelemetryMsg;       // 14 byte

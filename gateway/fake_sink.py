@@ -49,12 +49,13 @@ class FakeSink:
                     self.conn = None
 
     def send_tele(self) -> None:
-        if self.temp > 34 and self.humi < 50:
-            label = "hot_dry"
-        elif self.temp < 22 and self.humi > 85:
-            label = "cold_humid"
+        # Demo labels use the same vocabulary as the deployed trend model.
+        if self.scenario == "hot":
+            label = "warming"
+        elif self.scenario == "cold":
+            label = "cooling"
         else:
-            label = "optimal"
+            label = "stable"
         self.seq = (self.seq + 1) % 65536
         self.emit({
             "t": "tele", "node": 1, "seq": self.seq,

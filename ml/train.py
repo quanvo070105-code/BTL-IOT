@@ -225,7 +225,15 @@ static const float TREND_STD[TREND_N_INPUT]  = {{{f(std)}}};
 static const char *const TREND_LABELS[TREND_N_CLASS] = {{"cooling", "stable", "warming"}};
 
 {to_c_array(tfl, "g_trend_model")}"""
-    open(os.path.join(EXPORT_DIR, "model_data.h"), "w").write(header)
+    model_header_paths = [
+        os.path.join(EXPORT_DIR, "model_data.h"),
+        os.path.join(HERE, "..", "firmware", "node_greenhouse", "include", "model", "model_data.h"),
+    ]
+    for model_header_path in model_header_paths:
+        os.makedirs(os.path.dirname(model_header_path), exist_ok=True)
+        with open(model_header_path, "w", encoding="utf-8") as model_file:
+            model_file.write(header)
+    print("Model header exported to:", *model_header_paths, sep="\n  ")
     print(json.dumps(metrics, indent=2))
 
 
