@@ -82,6 +82,14 @@ main{max-width:1400px;margin:0 auto;padding:20px 24px 28px;display:grid;gap:16px
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
 .sw.on{background:var(--brand)}.sw.on::after{transform:translateX(20px)}
 .sw:disabled{opacity:.5;cursor:not-allowed}
+.rule{margin-top:5px;font-size:12px;color:var(--muted);display:grid;gap:2px}
+.rule div{display:flex;gap:6px;align-items:baseline}.rule em{font-style:normal;font-weight:600;min-width:28px}
+.rule .met{color:var(--text)}.rule .met em.on{color:var(--brand)}.rule .met em.off{color:var(--red)}
+.rule .met::after{content:'✓';color:var(--brand);font-weight:700;margin-left:2px}
+.state{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;flex:none;align-self:flex-start;margin-top:2px}
+.state.on{background:var(--brand-2);color:var(--brand)}.state.off{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.auto .sw,.auto .name small{display:none}.manual .state,.manual .rule{display:none}
+.dev{align-items:flex-start}.dev .ico{margin-top:2px}.sw{margin-top:4px}
 .hint{margin-top:10px;font-size:12px;color:var(--muted);background:var(--panel2);border-radius:8px;padding:8px 10px;display:flex;gap:6px}
 /* ---------- chart ---------- */
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
@@ -172,18 +180,18 @@ footer{max-width:1400px;margin:0 auto;padding:0 24px 24px;color:var(--muted);fon
    <div class="legend"><span><i style="background:var(--red)"></i>Nhiệt độ (°C)</span><span><i style="background:var(--blue)"></i>Độ ẩm (%)</span><span><i style="background:var(--amber)"></i>Ánh sáng (%)</span><span><i style="background:var(--brand)"></i>Đất (%)</span></div></div>
   <svg id="chart"></svg>
  </section>
- <section class="card controls">
+ <section class="card controls manual" id="controls">
   <div class="card-h"><h2>Điều khiển</h2><span class="sub" id="ctl_note"></span></div>
   <div class="seg" role="group" aria-label="Chế độ">
    <button id="m_auto" onclick="setMode('auto')">Tự động</button>
    <button id="m_manual" onclick="setMode('manual')">Thủ công</button>
   </div>
   <div class="dev"><div class="ico s"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg></div>
-   <div class="name"><b>Máy bơm</b><small id="n_pump">--</small></div><button class="sw" id="sw_pump" aria-label="Máy bơm" onclick="toggle('pump')"></button></div>
+   <div class="name"><b>Máy bơm</b><small id="n_pump">--</small><div class="rule" id="r_pump"></div></div><span class="state off" id="st_pump">TẮT</span><button class="sw" id="sw_pump" aria-label="Máy bơm" onclick="toggle('pump')"></button></div>
   <div class="dev"><div class="ico h"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 12c-3-5-1-9 2-9 2 0 3 2 1 5M12 12c5-3 9-1 9 2 0 2-2 3-5 1M12 12c3 5 1 9-2 9-2 0-3-2-1-5M12 12c-5 3-9 1-9-2 0-2 2-3 5-1"/></svg></div>
-   <div class="name"><b>Quạt</b><small id="n_fan">--</small></div><button class="sw" id="sw_fan" aria-label="Quạt" onclick="toggle('fan')"></button></div>
+   <div class="name"><b>Quạt</b><small id="n_fan">--</small><div class="rule" id="r_fan"></div></div><span class="state off" id="st_fan">TẮT</span><button class="sw" id="sw_fan" aria-label="Quạt" onclick="toggle('fan')"></button></div>
   <div class="dev"><div class="ico l"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg></div>
-   <div class="name"><b>Đèn LED</b><small id="n_led">--</small></div><button class="sw" id="sw_led" aria-label="Đèn LED" onclick="toggle('led')"></button></div>
+   <div class="name"><b>Đèn LED</b><small id="n_led">--</small><div class="rule" id="r_led"></div></div><span class="state off" id="st_led">TẮT</span><button class="sw" id="sw_led" aria-label="Đèn LED" onclick="toggle('led')"></button></div>
   <div class="hint" id="hint"></div>
  </section>
 
@@ -280,7 +288,18 @@ async function refresh(){
   for(const k of ['pump','fan','led']){const on=!!n[k],b=$('sw_'+k);b.classList.toggle('on',on);b.disabled=auto;
    b.setAttribute('aria-pressed',on);$('n_'+k).textContent=on?'Đang bật':'Đang tắt';}
   $('m_auto').className=auto?'act auto':'';$('m_manual').className=auto?'':'act';
-  $('hint').innerHTML=auto?'⚙️ <span>Chế độ Tự động: RuleChain trên CoreIOT điều khiển thiết bị. Chuyển sang Thủ công để bật/tắt tay.</span>'
+  $('controls').className='card controls '+(auto?'auto':'manual');
+  for(const k of ['pump','fan','led']){const on=!!n[k],e=$('st_'+k);e.textContent=on?'BẬT':'TẮT';e.className='state '+(on?'on':'off');}
+  const warm=n.ai_label==='warming'&&(conf==null||conf>=0.7),hotDry=temp!=null&&humi!=null&&temp>=34&&humi<50;
+  const R={
+   fan:[[`AI dự báo “warming” (tin cậy ≥ 70%) hoặc nhiệt độ ≥ 34°C và độ ẩm < 50%`,warm||hotDry],
+        [`Nhiệt độ ≤ 31°C và AI không còn báo “warming”`,temp!=null&&temp<=31&&!warm]],
+   pump:[[`Độ ẩm đất < 30%`,soil!=null&&soil<30],[`Độ ẩm đất ≥ 45%`,soil!=null&&soil>=45]],
+   led:[[`Ánh sáng < 20%`,light!=null&&light<20],[`Ánh sáng > 30%`,light!=null&&light>30]]};
+  for(const k in R){const [on,off]=R[k];
+   $('r_'+k).innerHTML=`<div class="${on[1]?'met':''}"><em class="on">Bật</em><span>${on[0]}</span></div>`+
+                       `<div class="${off[1]?'met':''}"><em class="off">Tắt</em><span>${off[0]}</span></div>`;}
+  $('hint').innerHTML=auto?'⚙️ <span>Chế độ Tự động: RuleChain trên CoreIOT tự bật/tắt theo các điều kiện trên (dấu ✓ là điều kiện đang thỏa). Chuyển sang Thủ công để bật/tắt tay.</span>'
                           :'✋ <span>Chế độ Thủ công: bạn bật/tắt trực tiếp. Lệnh đi qua Sink tới Node và chờ ACK.</span>';
   $('p_mode').textContent=auto?'Tự động':'Thủ công';
   $('d_node').className='dot '+(st.online?'ok':'bad');$('p_node').textContent=st.online?'online':'offline';
