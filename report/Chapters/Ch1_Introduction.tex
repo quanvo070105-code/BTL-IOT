@@ -1,0 +1,65 @@
+\section{Introduction}
+\subsection{Problem Statement}
+Small and household greenhouses in Vietnam are usually managed by hand: the grower checks the temperature, waters the plants and switches fans or grow lights based on experience. This approach is labour-intensive and reacts late. A greenhouse heats up quickly on sunny afternoons, and by the time a person notices, the crop may already be stressed. Watering by schedule rather than by actual soil moisture also wastes water; agriculture already accounts for about 70 \% of global freshwater withdrawals, so irrigating only when the soil is dry matters \cite{FAO}.
+
+Controlled-environment agriculture addresses these problems by measuring the microclimate continuously and actuating ventilation, irrigation and lighting automatically \cite{SHAM}. Commercial climate computers, however, are expensive and closed, and many low-cost hobby systems only \textit{react} once a threshold is crossed. They cannot warn the grower that the temperature is about to rise, and they stop working when the Internet connection drops.
+
+\textbf{Target users} are small growers, school gardens and hobby greenhouses. Their needs are: (1) see the current temperature, humidity, light and soil moisture from anywhere; (2) let the system water, ventilate and light the greenhouse automatically; (3) receive an alert when conditions become dangerous; (4) keep basic monitoring and control when the Internet is unavailable; and (5) ask questions about the greenhouse in plain language without reading charts.
+\subsection{Related Solutions}
+We surveyed three families of solutions:
+
+\begin{itemize}
+  \item \textbf{Commercial greenhouse climate computers.} These offer complete climate control with many sensors and actuators, but they are costly, proprietary and sized for professional greenhouses \cite{SHAM}.
+  \item \textbf{Direct-to-cloud DIY nodes.} An ESP32 board connects each sensor directly to a cloud platform over Wi-Fi, and the cloud applies the rules (the \textit{direct connection model} of the course). This approach is cheap and simple, but every node needs Wi-Fi, consumes more energy, and all automation stops when the Internet drops. ThingsBoard-based platforms such as CoreIOT provide device APIs, dashboards and a rule engine for this model \cite{TBGW}, \cite{TBRE}.
+  \item \textbf{Edge-AI sensing.} TinyML frameworks such as TensorFlow Lite Micro run small neural networks on microcontrollers with a few kilobytes of RAM \cite{TFLM}. Most published greenhouse demonstrations, however, run a single model on a single board and are not integrated with an IoT platform or a local gateway.
+\end{itemize}
+
+\textbf{Gap addressed by this project:} a low-cost system built on the course hardware that (a) combines two short-range radios, ESP-NOW and BLE, behind a local gateway, so sensor nodes do not need Wi-Fi access; (b) runs a TinyML forecaster \textit{on the node} so the system acts on a predicted trend, not only on a crossed threshold; (c) keeps a local UI and history that work offline; and (d) adds a natural-language assistant on top of the collected data.
+\subsection{Project Objectives}
+\textbf{Overall objective:} build an end-to-end Smart Greenhouse system on ESP32-S3 (YoloUNO) and CoreIOT that monitors the microclimate, forecasts the temperature trend on the device, controls ventilation, irrigation and lighting automatically or manually, and alerts the user.
+
+Specific, measurable objectives (verified in Chapter 4):
+
+\begin{itemize}
+  \item O1 — A system of 3 ESP32-S3 boards (2 sensor/actuator nodes + 1 sink) plus 1 PC gateway connected to CoreIOT.
+  \item O2 — Telemetry period of 5 s (air) and 10 s (soil); end-to-end sensor → dashboard latency below 3 s.
+  \item O3 — ESP-NOW telemetry loss below 2 \% and BLE loss below 10 \% in an indoor test.
+  \item O4 — Manual control (dashboard switch → actuator) completes with acknowledgement in under 2 s; failures are reported (\texttt{node\_offline}) within 3 s.
+  \item O5 — TinyML trend model below 32 KB with test accuracy above 75 \%, outperforming a slope-extrapolation baseline.
+  \item O6 — Over-temperature alarm and notification within 10 s after the threshold is crossed.
+  \item O7 — Local monitoring and control keep working when the Internet is disconnected.
+\end{itemize}
+\subsection{Proposed System Features}
+Table 1.1 lists the features. Each has an identifier (F01–F11) that is referenced throughout the report.
+{\small
+\begin{longtable}{|C{\dimexpr0.104\linewidth-2\tabcolsep\relax}|L{\dimexpr0.493\linewidth-2\tabcolsep\relax}|L{\dimexpr0.228\linewidth-2\tabcolsep\relax}|C{\dimexpr0.145\linewidth-2\tabcolsep\relax}|}
+\caption*{Table 1.1: List of system features}\\
+\hline
+\rowcolor{gray!15}\textbf{Code} & \textbf{Feature description} & \textbf{Implementing device} & \textbf{Priority} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!15}\textbf{Code} & \textbf{Feature description} & \textbf{Implementing device} & \textbf{Priority} \\ \hline
+\endhead
+F01 & Measure air temperature and relative humidity with a DHT20 (I2C) every 5 s on the Greenhouse Node and show them on the CoreIOT dashboard. & Greenhouse Node & Required \\ \hline
+F02 & Measure light intensity (0–100 \%) with an analog light sensor every 5 s on the Greenhouse Node. & Greenhouse Node & Required \\ \hline
+F03 & Measure soil moisture (0–100 \%) every 10 s on a separate battery-friendly Soil Node and broadcast it over BLE advertising (11-byte manufacturer data). & Soil Node → Sink & Required \\ \hline
+F04 & Forecast the temperature trend for the next 10 minutes (cooling / stable / warming + confidence) on the Greenhouse Node with an int8 TinyML model fed by 15 one-minute samples. & Greenhouse Node & Required \\ \hline
+F05 & Provide tooling to log telemetry to CSV, train the trend model, quantise it to int8 and export it as a C header for the firmware. & PC (ml/, gateway -{}-log) & Required \\ \hline
+F06 & Aggregate ESP-NOW and BLE data in a Sink node, bridge it to CoreIOT through a Python IoT Gateway (MQTT Gateway API), and deliver control commands back to the node with acknowledgement, retry and offline detection. & Sink + PC Gateway & Required \\ \hline
+F07 & Remote dashboard: live values, 30-minute history chart and switches for pump, fan, LED and Auto/Manual mode. & CoreIOT & Required \\ \hline
+F08 & Automatic mode: a CoreIOT RuleChain switches the fan (AI ‘warming’ ≥ 70 \% or ≥ 34 °C and < 50 \% RH), the pump (soil < 30 \% on, ≥ 45 \% off) and the LED (light < 20 \% on, > 30 \% off); manual commands are locked while Auto is active. & CoreIOT RuleChain & Required \\ \hline
+F09 & Raise an alarm and send a notification when the temperature exceeds 35 °C; clear it below 33 °C. & CoreIOT & Required \\ \hline
+F10 & Local web interface on the gateway (http://localhost:8080) for monitoring and control that keeps working without Internet, backed by a local SQLite history. & PC Gateway & Required \\ \hline
+F11 & Virtual assistant (Gemini) that answers questions about current and historical data and can switch devices in Manual mode using natural language. & PC Gateway & Extension \\ \hline
+\end{longtable}
+}
+\subsection{Scope and Limitations}
+\begin{itemize}
+  \item The system is a laboratory prototype tested on a desk or small plant pot, not in a production greenhouse.
+  \item All boards are USB-powered; battery operation and deep sleep are not implemented.
+  \item The TinyML model is trained on a public indoor sensor dataset (UCI Occupancy \cite{UCI}) because there was not enough time to collect weeks of greenhouse data. The logging tool for collecting real data is provided (F05).
+  \item Actuators are low-voltage demo modules (5 V fan, USB pump, RGB LEDs); mains-powered loads and relay isolation are out of scope.
+  \item OTA updates (T14), gateway synchronisation on CoreIOT (T15), Tasmota (T01), Modbus (T02), an on-device web server (T07) and AI on the gateway (T09) are not implemented.
+\end{itemize}
+\subsection{Report Structure}
+Chapter 2 turns the features into an architecture and maps them to the technology elements. Chapter 3 describes the implementation of the hardware, firmware, communication, gateway, AI model and CoreIOT configuration. Chapter 4 presents the test scenarios and measurement results. Chapter 5 concludes and discusses limitations and future work. Chapter 6 explains how to install and run the source code.

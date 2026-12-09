@@ -1,0 +1,188 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[fontsize=13pt]{scrextend}
+\usepackage[paperheight=29.7cm,paperwidth=21cm,right=3cm,left=3cm,top=2cm,bottom=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{float}
+\usepackage{amssymb}
+\usepackage{tcolorbox}
+\usepackage{fvextra}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+\usepackage{array}
+\usepackage{url}
+\usepackage{xurl}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{adjustbox}
+\usepackage{indentfirst}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage[T1]{fontenc}
+\usepackage{mathtools}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+
+% Unicode symbols used in the text
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\DeclareUnicodeCharacter{2190}{\ensuremath{\leftarrow}}
+\DeclareUnicodeCharacter{21C4}{\ensuremath{\rightleftarrows}}
+\DeclareUnicodeCharacter{2265}{\ensuremath{\geq}}
+\DeclareUnicodeCharacter{2264}{\ensuremath{\leq}}
+\DeclareUnicodeCharacter{2248}{\ensuremath{\approx}}
+\DeclareUnicodeCharacter{2713}{\ensuremath{\checkmark}}
+\DeclareUnicodeCharacter{0394}{\ensuremath{\Delta}}
+\DeclareUnicodeCharacter{2212}{\ensuremath{-}}
+\DeclareUnicodeCharacter{2194}{\ensuremath{\leftrightarrow}}
+
+% Màu nền da nhẹ (beige)
+\definecolor{codebg}{RGB}{245, 222, 179}
+\definecolor{codeborder}{RGB}{200,180,150}
+
+\lstset{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeborder},
+    basicstyle=\ttfamily\small,
+    numbers=left,
+    numberstyle=\tiny,
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=2,
+    upquote=true,
+    extendedchars=true,
+    literate={°}{{\textdegree}}1,
+    language=C++,
+    keywordstyle=\color{blue!60!black}\bfseries,
+    commentstyle=\color{green!40!black}\itshape,
+    stringstyle=\color{red!60!black}
+}
+\pagestyle{fancy}
+\setlength{\headheight}{34pt}
+\fancyhf{}
+\fancyhead[L]{
+\begin{tabular}{l}
+Ho Chi Minh City University of Technology\\
+Faculty of Computer Science and Engineering
+\end{tabular}
+}
+\fancyhead[R]{
+\IfFileExists{Images/logo.png}{\raisebox{-0.3\height}{\includegraphics[height=0.9cm]{Images/logo.png}}}{}
+}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\setlength{\tabcolsep}{4pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\usetikzlibrary{calc}
+\setlength{\emergencystretch}{3em}
+\lstdefinestyle{plain}{language={}}
+
+% Placeholder for values the group still has to fill in
+\newcommand{\todo}[1]{\textcolor{red!75!black}{\textbf{[#1]}}}
+
+% Screenshot: if the file is not in Images/ yet, show a dashed "insert" box instead of an error
+\newcommand{\photo}[3]{%
+\begin{figure}[H]
+\centering
+\IfFileExists{Images/#1}{\includegraphics[width=0.95\linewidth,height=0.42\textheight,keepaspectratio]{Images/#1}}%
+{\fbox{\parbox[c][4.0cm][c]{0.9\linewidth}{\centering\small\textcolor{red!75!black}{\textbf{Insert screenshot:}} #2\\[4pt] file: \texttt{Images/\detokenize{#1}}}}}
+\caption*{#3}
+\end{figure}}
+
+\usepackage[
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=green!50!black,
+    urlcolor=blue
+]{hyperref}
+
+\renewcommand{\_}{\textunderscore\allowbreak}
+
+\begin{document}
+\thispagestyle{empty}
+\begin{tikzpicture}[overlay, remember picture]
+\draw [line width=3pt]
+($(current page.north west)+(2.0cm,-2.0cm)$)
+rectangle
+($(current page.south east)+(-2.0cm,2.0cm)$);
+\draw [line width=0.3pt]
+($(current page.north west)+(2.15cm,-2.15cm)$)
+rectangle
+($(current page.south east)+(-2.15cm,2.15cm)$);
+\end{tikzpicture}
+
+\begin{center}
+    \vspace*{0.8cm}
+    {\fontsize{13pt}{13pt}\selectfont
+    \textbf{VIETNAM NATIONAL UNIVERSITY HO CHI MINH CITY}}\\[4pt]
+    {\fontsize{13pt}{13pt}\selectfont
+    \textbf{HO CHI MINH CITY UNIVERSITY OF TECHNOLOGY}}\\[4pt]
+    {\fontsize{12pt}{12pt}\selectfont
+    \textbf{FACULTY OF COMPUTER SCIENCE AND ENGINEERING}}\\[8pt]
+
+    \vspace{0.3cm}
+    \IfFileExists{Images/logo.png}{\includegraphics[width=0.36\textwidth]{Images/logo.png}}{\mbox{}}\\[0.8cm]
+
+    {\fontsize{18pt}{18pt}\selectfont \textbf{Course Project Report}}\\[0.25cm]
+    \rule{11cm}{0.4pt}\\[0.25cm]
+
+    {\fontsize{15pt}{15pt}\selectfont \textbf{Smart Greenhouse}\\[0.2cm]{\fontsize{13pt}{13pt}\selectfont Microclimate Monitoring and Automation with ESP32-S3,\\ TinyML and CoreIOT}}\\[0.55cm]
+
+    \rule{11cm}{0.4pt}\\[0.7cm]
+\end{center}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{ll}
+\textbf{Course:} & Internet of Things (IoT)\\
+\textbf{Lecturer:} & Dr. Nguyen Hoa Hung\\
+\textbf{Class:} & \todo{ClassCode} \\
+\textbf{Group:} & \todo{GroupCode} \\
+\textbf{Date:} & \todo{dd/mm/2026} \\
+\end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+
+\begin{center}
+{\fontsize{13pt}{13pt}\selectfont \textbf{Group Members}}\\[0.4cm]
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|l|l|}
+\hline
+\textbf{No.} & \textbf{Student Name} & \textbf{Student ID} \\
+\hline
+1 & Vo Minh Quan & 2353022 \\
+\hline
+2 & Phan Nguyen Tien Dat & 2352241 \\
+\hline
+\end{tabular}
+\end{center}
+
+\clearpage
+\setcounter{page}{1}
+
+\tableofcontents
+\newpage
+
+\setlength{\parskip}{0.9em}
+\setlength{\parindent}{0pt}
+\input{Chapters/Front}
+\input{Chapters/Ch1_Introduction}
+\input{Chapters/Ch2_Analysis}
+\input{Chapters/Ch3_Implementation}
+\input{Chapters/Ch4_Testing}
+\input{Chapters/Ch5_Conclusion}
+\input{Chapters/Ch6_UserGuide}
+\input{Chapters/Refs}
+\input{Chapters/Appendix}
+
+\end{document}

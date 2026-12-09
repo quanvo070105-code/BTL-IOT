@@ -1,0 +1,215 @@
+\section{System Implementation}
+\subsection{Hardware and Wiring Diagrams}
+All sensors and actuators are OhStem Grove-style modules (Figure 3.1) that plug into the 4-pin ports of the YoloUNO \cite{OHSTEM}. Each port carries two GPIOs (for example port \textit{D4-D3} = GPIO7/GPIO6), and a module uses only one signal line. The firmware therefore drives \textbf{both} GPIOs of an output port; the unused pin is not connected on the module, so this is harmless and makes the wiring independent of which pin the module uses. The pin map is in Figure 3.2 and \texttt{firmware/node\_greenhouse/include/common/app\_config.h}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{Images/fig3_modules.jpg}
+\caption*{Figure 3.1: OhStem modules used: moisture sensor, light sensor, mini fan, RGB LED (4 × WS2812), USB output module with pump}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Images/fig3_1_wiring.png}
+\caption*{Figure 3.2: Wiring diagram of the Greenhouse Node and the Soil Node}
+\end{figure}
+
+\photo{hw_photo.jpg}{photo of the assembled Greenhouse Node, Soil Node (probe in a pot) and Sink connected to the PC}{Figure 3.3: Photo of the assembled hardware}
+\subsection{Device Firmware}
+All three boards use \textbf{PlatformIO} with the Arduino framework (\texttt{espressif32@8.0.0}). The code is split into layers: \texttt{drivers/} (hardware), \texttt{services/} (business logic, SIM/REAL source selection), \texttt{communication/} (ESP-NOW/BLE transport), \texttt{processing/} (validation, sequence, command logic) and \texttt{app/} (scheduling and Serial console). The packet definitions are shared in \texttt{shared/protocol.h} (\texttt{PROTO\_VER = 2}), so the node and the sink always use the same layout:
+
+\begin{lstlisting}[style=plain,numbers=none,basicstyle=\ttfamily\footnotesize]
+typedef struct __attribute__((packed)) {
+  MsgHeader h;        // ver, type, node_id, reserved, seq (6 B)
+  int16_t  temp_x10;  // 31.2 C -> 312
+  uint16_t humi_x10;  // 65.0 %  -> 650
+  uint8_t  light;     // 0..100 %
+  uint8_t  ai_label;  // 0 cooling, 1 stable, 2 warming, 3 not_ready
+  uint8_t  ai_conf;   // 0..100 %
+  uint8_t  state;     // bit0 pump, bit1 fan, bit2 led, bit3 auto
+} TelemetryMsg;       // 14 bytes, static_assert-checked
+\end{lstlisting}
+\subsubsection{Greenhouse Node (T04, T06)}
+\textbf{Main loop.} Every 5 s the node reads the DHT20 and the light sensor (or the simulator), averages the samples into 1-minute buckets for the model, runs one TinyML inference per minute, and sends a \texttt{TelemetryMsg} by ESP-NOW to the Sink MAC. Received \texttt{CmdMsg} frames are accepted only from the configured Sink MAC. They are de-duplicated by sequence number: a retransmitted command gets the previous ACK again without toggling the relay twice. The node replies with an \texttt{AckMsg} that contains the new state bits. As a \textbf{fail-safe}, the pump is switched off if no packet has been received from the Sink for 60 s.
+
+\textbf{Actuators.} The fan and the USB pump module are driven HIGH = on. The RGB LED module consists of 4 WS2812 LEDs driven with the Adafruit NeoPixel library and lights in a magenta ‘grow-light’ colour. Outputs are enabled only when the build target is the ESP32-S3, because on a classic ESP32 GPIO6–11 are flash pins.
+
+\textbf{Serial console} (115200 bit/s) for testing and for the demo: \texttt{sim on|off}, \texttt{scenario stable|warming|cooling|hotdry|dark}, \texttt{status}, \texttt{probe} (ADC of A0/A1 and an I2C scan that must show 0x38 for the DHT20) and \texttt{out pump|fan|led on|off}.
+
+\photo{node_console.png}{Serial Monitor of the Greenhouse Node: ‘probe’ output (I2C 0x38) and periodic sample lines with ai\_label/ai\_conf}{Figure 3.4: Greenhouse Node console log}
+\subsubsection{Soil Moisture Node (T03)}
+
+Every 10 s the Soil Node measures the moisture (12-sample ADC average, two-point dry/wet calibration), increments a sequence number and updates the BLE advertising payload. The node advertises with the local name \texttt{SOIL\_BLE\_01} every 1 s using NimBLE. The 11-byte manufacturer-specific data is: company ID 0xFFFF (little-endian), magic ‘GH’, protocol version 2, node ID 0x02, 16-bit sequence, moisture 0–100 \% and battery voltage × 100. The battery field is a fixed placeholder (3.70 V) because the node is USB-powered. Console commands: \texttt{sim on|off}, \texttt{moisture 0..100}, \texttt{status}, \texttt{probe}.
+
+\subsubsection{Sink Node (T03, T06)}
+
+The Sink runs two FreeRTOS worker tasks. The ESP-NOW and NimBLE callbacks only copy the raw payload and RSSI into queues. An \textbf{ESP-NOW worker} validates telemetry/ACK frames and filters sequences, and a \textbf{BLE worker} parses the advertising AD structures, finds manufacturer data with the expected company ID, magic and version, and decodes the soil sample. Both workers push \texttt{AppEvent}s to the main loop, the only place that writes JSON to Serial, so output lines are never interleaved. A \texttt{CommandManager} keeps a single outstanding command, resends it every 300 ms up to 3 times, and reports status 3 to the gateway when the node does not answer.
+
+\subsubsection{On-device Web Server (T07)}
+
+Not implemented. Local monitoring and control are provided by the gateway web UI instead (Section 3.4, T10).
+\subsection{Device-to-Device Communication}
+\textbf{ESP-NOW (T06).} The Sink and the Greenhouse Node both run Wi-Fi in STA mode on channel 1 and register each other as peers by MAC address (the Sink MAC is in \texttt{GH\_SINK\_MAC}, the node MAC in \texttt{GH\_NODE\_MAC}) \cite{ESPNOW}. Telemetry is sent unicast every 5 s. Commands follow the transaction in Figure 3.5.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{Images/fig3_seq.png}
+\caption*{Figure 3.5: Command / acknowledgement sequence from the dashboard to the actuator}
+\end{figure}
+
+\textbf{BLE (T03).} The Sink scans continuously (interval 100 ms, window 40 ms) and restarts the scan if it stops. Repeated advertisements with the same sequence number are dropped, and gaps are counted as lost packets. Each valid sample becomes one JSON line, for example:
+
+\begin{lstlisting}[style=plain,numbers=none,basicstyle=\ttfamily\footnotesize]
+{"t":"tele","node":1,"seq":177,"temp":28.7,"humi":67.0,
+ "light":58,"ai_label":"stable","ai_conf":0.87,"pump":false,
+ "fan":false,"led":false,"mode":"manual","rssi":-49}
+{"t":"ble","node":2,"seq":88,"soil_moist":41,"batt":3.70,"rssi":-66}
+{"t":"ack","node":1,"ack_seq":17,"status":0,"pump":true,
+ "fan":true,"led":false,"mode":"manual"}
+\end{lstlisting}
+
+\photo{sink_log.png}{Serial Monitor of the Sink showing interleaved ‘tele’ (ESP-NOW) and ‘ble’ lines with RSSI, plus one cmd → ack exchange}{Figure 3.6: Sink log as evidence of ESP-NOW and BLE reception}
+\subsection{IoT Gateway}
+The gateway (\texttt{gateway/gateway.py}) uses \texttt{pyserial} (\texttt{serial\_for\_url}, so the same code reads a COM port or the TCP socket of the \texttt{fake\_sink.py} simulator), \texttt{paho-mqtt} 2.x and \texttt{python-dotenv}. The access token is read from \texttt{gateway/.env}, which is never committed.
+
+\textbf{Uplink (T08).} On the first packet from a node, the gateway publishes \texttt{v1/gateway/connect} with the device name and profile, then sends telemetry to \texttt{v1/gateway/telemetry} and the actuator states to \texttt{v1/gateway/attributes} as client attributes. The latest soil value is copied into the Greenhouse Node telemetry, so the RuleChain sees all inputs in one message without joining two devices (Figures 3.7 and 3.8).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{Images/cio_devices.png}
+\caption*{Figure 3.7: Devices created by the gateway on CoreIOT}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{Images/cio_telemetry.png}
+\caption*{Figure 3.8: Latest telemetry of GH\_NODE\_01 received through the gateway}
+\end{figure}
+
+\textbf{Downlink (T08).} RPC requests arrive on \texttt{v1/gateway/rpc}. Switch widgets send \texttt{true/false} and RuleChain commands send \texttt{\{value, by:'rule'\}}. In AUTO mode only \texttt{by:'rule'} is accepted, otherwise the reply is \texttt{locked\_auto}; in MANUAL mode rule commands are rejected with \texttt{locked\_manual}. The gateway keeps a table of pending commands keyed by sequence number and replies to the RPC when the ACK arrives, or with \texttt{node\_offline} after 3 s. Excerpt of a real log:
+
+\begin{lstlisting}[style=plain,numbers=none,basicstyle=\ttfamily\footnotesize]
+<- RPC GH_NODE_01 setPump True
+-> {"t":"cmd","node":1,"seq":6,"target":"pump","value":1}
+-> tra loi RPC GH_NODE_01 id=8: {'ok': True, 'pump': True}
+# GH_NODE_01: che do -> auto
+<- RPC GH_NODE_01 setPump False
+-> tra loi RPC GH_NODE_01 id=9: {'ok': False, 'err': 'locked_auto'}
+\end{lstlisting}
+
+\textbf{Local interface (T10).} \texttt{local\_ui.py} starts a \texttt{ThreadingHTTPServer} on port 8080 with \texttt{/api/status}, \texttt{/api/cmd}, \texttt{/api/chat} and \texttt{/api/history/*}. The page is fully self-contained (no CDN), so it loads without Internet. It shows the five readings with threshold tags and sparklines, a real-time chart, a ‘Today’ summary from SQLite (pump cycles, alerts, min/max temperature and the distribution of AI labels) and the control panel. In Manual mode the panel shows toggle switches. In Auto mode the switches are replaced by the RuleChain conditions for each device, and the conditions that are currently true are marked with ✓ (Figure 3.9).
+
+\photo{local_ui.png}{local web UI http://localhost:8080 — one screenshot in Manual mode and one in Auto mode}{Figure 3.9: Local monitoring and control interface on the gateway}
+
+\textbf{Testing.} \texttt{fake\_sink.py} emulates the Sink over TCP with the scenarios \texttt{normal}, \texttt{hot}, \texttt{cold} and \texttt{dark}, and \texttt{tests/} contains unit tests for the history store, the UI routes, JSON ingest and the assistant tool loop (with a mocked model).
+\subsection{Artificial Intelligence}
+\subsubsection{Data Collection and Preparation}
+\textbf{Data source.} Training a forecaster requires weeks of one-minute data, which we could not collect from our own greenhouse within the project. We therefore used the public \textbf{UCI Occupancy Detection} dataset \cite{UCI}: real indoor temperature, humidity and light recorded every minute in an office, about 20,000 samples in three files. The task is the same as in the greenhouse: predict the short-term temperature trend from the same three quantities. The gateway option \texttt{-{}-log greenhouse.csv} records our own telemetry in the same format so that the model can be retrained on real greenhouse data with \texttt{train.py -{}-csv}.
+
+\textbf{Preparation.} Each sample is a window of 15 consecutive minutes. The 45 features are temperature and humidity relative to the current value (15 + 15) and light/100 (15), standardised with the training mean and standard deviation (exported with the model). The label is the temperature change 10 minutes ahead: < −0.08 °C → \textit{cooling}, > +0.08 °C → \textit{warming}, otherwise \textit{stable}. Split: \texttt{datatraining} plus the first 70 \% of \texttt{datatest2} for training (14,921 windows), the last 30 \% of \texttt{datatest2} for validation, and \texttt{datatest} (2,641 windows) as the held-out test set. Splitting by file and time avoids leakage between overlapping windows.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{Images/fig3_tinyml.png}
+\caption*{Figure 3.10: TinyML pipeline from data to on-device inference}
+\end{figure}
+\subsubsection{Model Training and Evaluation}
+\textbf{Model:} a Keras MLP 45 → 24 → 12 → 3 (ReLU, softmax), 1,443 parameters, Adam optimiser, early stopping on validation loss. \textit{Stable} dominates the data, so class weights equal to the square root of the inverse class frequency were used; full inverse weighting made the model over-predict warming. The model is converted to TFLite with full-integer \textbf{int8 post-training quantisation} \cite{QUANT} using 500 representative training windows, and the int8 model itself is evaluated.
+
+\textbf{Results on the test set} (Figure 3.11, Table 4.1): accuracy 77.3 \% (float model 77.4 \%), macro-F1 0.678 and recall of the \textit{warming} class 70.6 \%. A simple baseline that extrapolates the slope of the last 10 minutes reaches 74.5 \%, 0.632 and 58.2 \%, so the model is better on every metric, especially at detecting warming, which drives the fan rule. Most errors are confusions between neighbouring classes (stable ↔ cooling/warming); cooling and warming are almost never confused with each other (6 and 1 cases).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.61\linewidth]{Images/confusion_matrix.png}
+\caption*{Figure 3.11: Confusion matrix of the int8 model on the test set}
+\end{figure}
+\subsubsection{Model Deployment}
+\texttt{train.py} exports \texttt{model.tflite} (5,000 bytes) and \texttt{model\_data.h}, which contains the model as a C array together with the input/output quantisation scale and zero-point and the feature mean/std. The script writes the header directly into \texttt{firmware/node\_greenhouse/include/model/}. On the node, \texttt{TinyMlService} uses TFLite Micro from the \texttt{ESP\_TF} library (with ESP-NN optimised kernels for ESP32-S3) and a 20 KB tensor arena. It keeps a ring buffer of 15 one-minute averages, reports \texttt{not\_ready} until the buffer is full, and then runs one inference per minute. The predicted class and confidence (softmax probability × 100) are placed in \texttt{ai\_label}/\texttt{ai\_conf} of every telemetry packet. In simulation mode the buffer is pre-filled with 15 synthetic minutes so that the inference path can be shown immediately in the demo.
+
+\photo{tinyml_serial.png}{Serial log of the node showing ai\_label/ai\_conf changing after ‘scenario warming’, and the measured inference time if printed}{Figure 3.12: On-device TinyML inference (T04)}
+\subsection{CoreIOT Platform}
+\subsubsection{Device Profile, Template and Dashboard (T11)}
+Two device profiles, \texttt{greenhouse-node} and \texttt{soil-ble-node}, group the child devices created by the gateway. The dashboard \textit{Smart Greenhouse} uses entity aliases filtered by device type, so it automatically binds to whichever devices of that type exist (Figure 3.14). It contains value cards (temperature, humidity, light, soil moisture, AI status), a 30-minute time-series chart, single-switch widgets for Pump, Fan and LED that call \texttt{getX/setX} RPCs, and an \textit{Auto mode} switch that writes the shared attribute \texttt{mode} (Figure 3.13). The dashboard is exported as \texttt{coreiot/dashboard.json}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{Images/dash_auto.png}
+\caption*{Figure 3.13: CoreIOT dashboard in Auto mode while the TinyML model forecasts ‘warming’}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.81\linewidth]{Images/entity_alias.png}
+\caption*{Figure 3.14: Entity alias selecting devices by type}
+\end{figure}
+\subsubsection{RuleChain (T12) and Notification Alerts (T13)}
+\textbf{RuleChain (T12).} The chain \textit{Greenhouse Automation} (Figure 3.15) is called from the Root Rule Chain on \textit{Post telemetry}, alongside \textit{Save Timeseries} (Figure 3.16). Its nodes are:
+
+\begin{itemize}
+  \item \textbf{originator attributes} — fetches the client attributes \texttt{pump, fan, led} and the shared attribute \texttt{mode} into the metadata (\texttt{cs\_*}, \texttt{shared\_mode}).
+  \item \textbf{script filter (TBEL)} — continues only if \texttt{mode} is Auto and at least one actuator must change state. This prevents an RPC every 5 s.
+  \item \textbf{script transform (TBEL)} — builds one \texttt{setFan / setPump / setLed \{value, by:'rule'\}} message per actuator that must change.
+  \item \textbf{rpc call request} — sends the RPC to the device through the gateway (timeout 20 s).
+\end{itemize}
+
+Decision rules with hysteresis: fan ON if (\texttt{ai\_label == 'warming'} and \texttt{ai\_conf ≥ 0.70}) or (temp ≥ 34 °C and humidity < 50 \%), OFF when temp ≤ 31 °C and no longer warming; pump ON if soil < 30 \%, OFF at ≥ 45 \%; LED ON if light < 20 \%, OFF if > 30 \%. Debug events confirm the behaviour: with Auto on, light 9 \% and soil 20 \%, the metadata already show \texttt{cs\_led = true} and \texttt{cs\_pump = true}, so the filter returns \textit{False} because the chain had switched them on earlier (Figure 3.17).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{Images/rc_chain.png}
+\caption*{Figure 3.15: RuleChain ‘Greenhouse Automation’}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Images/rc_root.png}
+\caption*{Figure 3.16: Root Rule Chain forwarding Post telemetry to Greenhouse Automation}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{Images/rc_events.png}
+\caption*{Figure 3.17a: Debug events of the filter node}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.51\linewidth]{Images/rc_meta.png}
+\caption*{Figure 3.17b: Metadata of an incoming message (Auto mode, actuator states)}
+\end{figure}
+
+\textbf{Alerts (T13).} The alarm rule \textit{High temperature} in the \texttt{greenhouse-node} profile creates an alarm when \texttt{temp > 35} and clears it when \texttt{temp < 33} (Figure 3.18). The Notification center rules \textit{New alarm} and \textit{Alarm update}, both triggered by \textit{Alarm}, deliver a web notification to the tenant administrator when the alarm is created and when it is cleared \cite{TBNOTIF} (Figures 3.19 and 3.20). The test uses \texttt{fake\_sink} scenario \texttt{hot} (or a hair dryer on the real DHT20).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.71\linewidth]{Images/alarm_rule.png}
+\caption*{Figure 3.18: Alarm rule in the device profile}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Images/alarm_active.png}
+\caption*{Figure 3.19a: Active alarm when the temperature exceeds 35 °C}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{Images/alarm_cleared.png}
+\caption*{Figure 3.19b: Alarm cleared after the temperature drops}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{Images/notif_rules.png}
+\caption*{Figure 3.20: Notification rules triggered by alarms}
+\end{figure}
+
+\photo{notification_inbox.png}{notification bell / inbox on CoreIOT showing ‘New alarm High temperature’ and ‘cleared’}{Figure 3.21: Notification received by the user}
+\subsubsection{OTA Firmware Update (T14)}
+Not implemented.
+\subsection{Advanced Features}
+\textbf{N01 — Virtual assistant (LLM).} \texttt{gateway/assistant.py} integrates Google Gemini through the official \texttt{google-genai} SDK with manual function calling \cite{GEMINI}. Each question is sent together with the current gateway snapshot and the local date and time. The model can call only nine allow-listed functions: six read-only history queries (\texttt{get\_daily\_summary}, \texttt{get\_irrigation\_summary}, \texttt{get\_device\_events}, \texttt{get\_device\_runtime}, \texttt{get\_alert\_history}, \texttt{compare\_days}) on the SQLite store, and three control functions (\texttt{control\_fan}, \texttt{control\_pump}, \texttt{control\_led}). The control functions go through \texttt{Gateway.assistant\_control()}, which applies the same rules as the UI: they are rejected with \texttt{locked\_auto} in Auto mode and with \texttt{node\_offline} when the node is silent, so the assistant can never override the RuleChain. The loop is limited to 5 tool rounds and 10 calls per question. The primary model is \texttt{gemini-3.8-flash}; on HTTP 503 the turn is retried once with \texttt{gemini-3.5-flash-lite}. If no API key is configured, the gateway still runs and only the chat is disabled. Example questions: \textit{“How many times did the pump turn on yesterday?”}, \textit{“Compare today’s temperature with yesterday”}, \textit{“Turn on the fan”} (Figure 3.22).
+
+\photo{assistant_chat.png}{chat panel of the local UI: one history question with its answer and one control request (in Manual mode) with the device turning on}{Figure 3.22: Virtual assistant answering a question and controlling a device (N01)}
+
+N02–N07 are not implemented.

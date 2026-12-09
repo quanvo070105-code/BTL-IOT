@@ -1,0 +1,36 @@
+digraph G {
+  rankdir=TB; splines=true; nodesep=0.5; ranksep=0.55; newrank=true;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#2b5d66", fillcolor="#e8f3f4"];
+  edge [fontname="Helvetica", fontsize=9, color="#2b5d66"];
+  subgraph cluster_field { label="Greenhouse (local network)"; fontname="Helvetica-Bold"; fontsize=12; style="rounded,dashed"; color="#888888";
+    gh [label="Greenhouse Node — YoloUNO #1 (ESP32-S3)\nDHT20 (I2C) · Light sensor (ADC)\nFan · USB pump · RGB LED (WS2812)\nTinyML trend forecast (TFLite Micro)"];
+    soil [label="Soil Node — YoloUNO #2 (ESP32-S3)\nMoisture sensor (ADC)\nBLE advertiser"];
+    sink [label="Sink Node — ESP32-S3\nESP-NOW peer + BLE scanner\nJSON over USB Serial", fillcolor="#fdf1e4", color="#b46a1f"];
+  }
+  subgraph cluster_pc { label="PC IoT Gateway (Python)"; fontname="Helvetica-Bold"; fontsize=12; style="rounded,dashed"; color="#888888";
+    gw [label="gateway.py\nSerial ⇄ MQTT bridge · mode lock\nACK / timeout · offline detection", fillcolor="#e9f0fc", color="#2f5fa8"];
+    hist [label="SQLite history\n(history_store.py)", fillcolor="#e9f0fc", color="#2f5fa8"];
+    ui [label="Local web UI :8080\n(T10)", fillcolor="#e9f0fc", color="#2f5fa8"];
+    llm [label="Gemini virtual assistant\n(N01)", fillcolor="#f1edfc", color="#6a4fc4"];
+  }
+  core [label="CoreIOT (ThingsBoard)\nDevices GH_NODE_01, SOIL_BLE_01\nDashboard · RuleChain · Alarms\nNotification center", fillcolor="#e8f5ee", color="#1f8a5b"];
+  user [label="User\n(browser / phone)", shape=ellipse, fillcolor="#ffffff"];
+  gem [label="Google Gemini API", shape=ellipse, fillcolor="#ffffff"];
+
+  gh -> sink [label="ESP-NOW ch.1\ntelemetry 14 B / 5 s"];
+  sink -> gh [label="CMD 8 B → ACK 10 B\n(retry 3×300 ms)", style=dashed, color="#c0392b", fontcolor="#c0392b"];
+  soil -> sink [label="BLE adv. 1 s\nmanuf. data 11 B / 10 s"];
+  sink -> gw [label="USB Serial 115200\nJSON lines"];
+  gw -> sink [label="cmd JSON", style=dashed, color="#c0392b", fontcolor="#c0392b"];
+  gw -> hist; gw -> ui [dir=both]; llm -> hist; llm -> gw [label="control\n(manual)", style=dashed, color="#c0392b", fontcolor="#c0392b"];
+  ui -> llm [dir=both];
+  {rank=same; ui; llm; hist;}
+  {rank=same; gw; core;}
+  legend [shape=plaintext, style="", label="solid: data / telemetry      dashed red: control (RPC / command)", fontsize=10];
+  {rank=same; legend; gem;}
+  hist -> legend [style=invis];
+  gw -> core [dir=both, label="MQTT 1883 · Gateway API\nup: telemetry, attributes\ndown: RPC, shared attr. mode"];
+  user -> core [dir=both, label="HTTPS dashboard"];
+  user -> ui [dir=both, label="LAN / offline"];
+  llm -> gem [dir=both, label="HTTPS"];
+}

@@ -1,0 +1,41 @@
+\section{Conclusion and Future Work}
+\subsection{Achieved Results}
+{\small
+\begin{longtable}{|L{\dimexpr0.311\linewidth-2\tabcolsep\relax}|C{\dimexpr0.166\linewidth-2\tabcolsep\relax}|L{\dimexpr0.493\linewidth-2\tabcolsep\relax}|}
+\caption*{Table 5.1: Feature completion}\\
+\hline
+\rowcolor{gray!15}\textbf{Feature} & \textbf{Status} & \textbf{Note} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!15}\textbf{Feature} & \textbf{Status} & \textbf{Note} \\ \hline
+\endhead
+F01–F03 sensing & Completed & DHT20, light, soil; SIM mode for demos \\ \hline
+F04 on-device TinyML & Completed & int8 MLP, 5 KB, 77.3 \% test accuracy \\ \hline
+F05 data/training tooling & Completed & gateway -{}-log, ml/train.py, auto export to firmware \\ \hline
+F06 ESP-NOW + BLE + gateway & Completed & ACK/retry, offline detection, MQTT Gateway API \\ \hline
+F07 dashboard & Completed & Cards, chart, RPC switches, Auto switch \\ \hline
+F08 RuleChain automation & Completed & Thresholds + AI forecast, hysteresis, mode lock \\ \hline
+F09 alarm + notification & Completed & Create > 35 °C, clear < 33 °C, web notification \\ \hline
+F10 local UI + history & Completed & Works offline, SQLite, Auto conditions view \\ \hline
+F11 virtual assistant & Completed & Gemini function calling, 9 tools \\ \hline
+\end{longtable}
+}
+
+Self-assessed technology elements: T03, T04, T05, T06, T08, T10, T11, T12, T13 (9.5 points, capped at 8) and the advanced feature N01 (1 point).
+\subsection{Limitations}
+\begin{itemize}
+  \item The model is trained on office data, not greenhouse data; its accuracy in a sunlit greenhouse has not been verified.
+  \item All boards are USB-powered and only short-distance indoor tests were performed; the range of ESP-NOW and BLE through plants and walls was not measured.
+  \item The Sink is a single point of failure, and the gateway runs on a laptop that must stay on.
+  \item Sensor calibration (light dark/bright, soil dry/wet) uses default values and must be repeated for each probe and soil type.
+  \item The pump runs for as long as the soil remains dry: there is no flow sensor or water-level check, only the 60 s fail-safe when the Sink link is lost.
+  \item No OTA updates, no gateway synchronisation on CoreIOT and no authentication on the local UI (it trusts the LAN).
+\end{itemize}
+\subsection{Future Work}
+\begin{itemize}
+  \item Collect two to four weeks of real greenhouse data with \texttt{gateway.py -{}-log}, retrain the model and compare it with the UCI model.
+  \item Run the Soil Node on a battery with deep sleep between advertisements, and report the real battery voltage.
+  \item Move the gateway to a Raspberry Pi with automatic start, and add T15 synchronisation and OTA (T14) through CoreIOT.
+  \item Add a maximum pump run time and a water-level sensor; add login to the local UI.
+  \item Use the gateway history for anomaly detection (T09), for example detecting a stuck pump when the soil moisture does not rise.
+\end{itemize}

@@ -1,0 +1,56 @@
+\section{System Measurement and Testing}
+\subsection{Test Environment and Scenarios}
+Tests were run indoors on a desk. The Greenhouse Node and the Soil Node were placed \todo{… m} from the Sink, and the PC was connected to the Internet through \todo{home Wi-Fi / university network}. The CoreIOT server was app.coreiot.io. Scenarios:
+
+\begin{itemize}
+  \item \textbf{S1 — Continuous operation} for \todo{≥ 1 h} with real sensors (\texttt{sim off}). The gateway log and \texttt{history.db} give the receive time of every packet; sequence gaps measure ESP-NOW and BLE loss.
+  \item \textbf{S2 — Manual control latency.} In Manual mode, toggle Fan ON/OFF 20 times from the dashboard. Latency = time of the \texttt{<- RPC} line → time of the ACK reply in the gateway log (the Node log line \texttt{PERIPHERAL fan} confirms the actuation).
+  \item \textbf{S3 — Automatic control.} In Auto mode: dry the soil probe (or \texttt{moisture 20} in SIM) → pump ON; cover the light sensor → LED ON; \texttt{scenario warming} → fan ON. Measure the time from the telemetry that crosses the threshold to the RPC in the gateway log.
+  \item \textbf{S4 — Over-temperature alert.} Heat the DHT20 above 35 °C (or \texttt{fake\_sink} → \texttt{hot}). Measure the time from the first telemetry > 35 °C to the alarm/notification timestamp.
+  \item \textbf{S5 — Internet loss.} Disconnect the PC from the Internet: the local UI must keep updating and controlling; after reconnection the gateway reconnects to MQTT automatically.
+  \item \textbf{S6 — Node failure.} Unplug the Greenhouse Node: within 15 s the gateway marks it offline, and an RPC returns \texttt{node\_offline} within 3 s.
+  \item \textbf{S7 — Offline model evaluation} on the held-out test set (Section 3.5.2).
+\end{itemize}
+\subsection{Measurement Results}
+Table 4.1 summarises the results. Values shown in red brackets are filled in from the S1–S6 test logs.
+{\small
+\begin{longtable}{|C{\dimexpr0.062\linewidth-2\tabcolsep\relax}|L{\dimexpr0.369\linewidth-2\tabcolsep\relax}|C{\dimexpr0.145\linewidth-2\tabcolsep\relax}|C{\dimexpr0.135\linewidth-2\tabcolsep\relax}|C{\dimexpr0.135\linewidth-2\tabcolsep\relax}|C{\dimexpr0.124\linewidth-2\tabcolsep\relax}|}
+\caption*{Table 4.1: Summary of measurement results}\\
+\hline
+\rowcolor{gray!15}\textbf{No.} & \textbf{Metric} & \textbf{No. of trials} & \textbf{Mean} & \textbf{Min / Max} & \textbf{Target} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!15}\textbf{No.} & \textbf{Metric} & \textbf{No. of trials} & \textbf{Mean} & \textbf{Min / Max} & \textbf{Target} \\ \hline
+\endhead
+1 & Sensor → dashboard latency (ms) & \todo{20} & \todo{…} & \todo{… / …} & < 3,000 \\ \hline
+2 & Dashboard switch → actuator ON incl. ACK (ms) & \todo{20} & \todo{…} & \todo{… / …} & < 2,000 \\ \hline
+3 & ESP-NOW telemetry loss (\%) — sequence gaps & \todo{≥ 1 h} & \todo{…} & \todo{…} & < 2 \\ \hline
+4 & BLE soil packet loss (\%) — sequence gaps & \todo{≥ 1 h} & \todo{…} & \todo{…} & < 10 \\ \hline
+5 & TinyML accuracy, int8 (\%) — held-out test set & 2,641 windows & 77.3 & — & > 75 \\ \hline
+6 & TinyML macro-F1 / recall ‘warming’ (\%) & 2,641 windows & 67.8 / 70.6 & — & > baseline 63.2 / 58.2 \\ \hline
+7 & Model size (bytes) / parameters & — & 5,000 / 1,443 & — & < 32,768 \\ \hline
+8 & Inference time on ESP32-S3 (ms) & \todo{100} & \todo{…} & \todo{… / …} & < 50 \\ \hline
+9 & RuleChain reaction: threshold crossed → command sent (s) & \todo{10} & \todo{…} & \todo{… / …} & < 15 \\ \hline
+10 & Alarm notification delay (s) & \todo{5} & \todo{…} & \todo{… / …} & < 10 \\ \hline
+\end{longtable}
+}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{Images/fig4_metrics.png}
+\caption*{Figure 4.1: TinyML int8 model versus the slope-extrapolation baseline on the test set}
+\end{figure}
+\photo{test_log.png}{gateway log excerpt with timestamps used to compute latency (S2) and the sequence-gap count (S1)}{Figure 4.2: Excerpt of the test log}
+\subsection{Evaluation}
+\textbf{AI (O5) — met.} The int8 model reaches 77.3 \% accuracy in 5,000 bytes, above the 75 \% target and 2.8 points above the slope baseline. Recall of \textit{warming}, the class that triggers the fan, improves from 58.2 \% to 70.6 \%. Quantisation cost only 0.1 point of accuracy (77.4 \% float → 77.3 \% int8). The model is trained on office data, so real greenhouse dynamics (faster heating under the sun) may lower the accuracy. Retraining on logged greenhouse data is the planned remedy.
+
+\textbf{Communication and control (O2–O4, O6):} \todo{met / partly met — fill in from Table 4.1}. \todo{Comment on the measured latency and loss values: e.g. ‘ESP-NOW loss was … \% over … packets, BLE loss … \% because the scan window covers 40 \% of the time…’}. The design adds at most 5 s (telemetry period) plus the RuleChain processing time to the automatic reaction, which is acceptable for greenhouse dynamics measured in minutes.
+
+\textbf{Problems found and fixed during testing:}
+
+\begin{itemize}
+  \item The dashboard Auto switch sends a boolean, while the gateway expected the strings ‘auto’/‘manual’. The gateway now accepts both.
+  \item The first version of the RuleChain used the old AI label \texttt{hot\_dry}. After the protocol moved to v2 (cooling/stable/warming), the chain was rewritten. It was also not connected to the Root Rule Chain, so automation never ran until the \textit{Post telemetry} link was added (found with the debug events).
+  \item One pipe cannot carry commands back down to a simulated serial port, so the simulator was changed to a TCP server read through \texttt{serial\_for\_url}.
+  \item The first model scored below the baseline because inverse class weighting over-predicted warming. Square-root weighting and a larger, time-ordered training split fixed this.
+  \item The output pins of the original firmware (GPIO15) were not on any YoloUNO port and the LED module is a WS2812 strip, not a relay. The pin map was rebuilt from the board pinout and a NeoPixel driver was added.
+\end{itemize}

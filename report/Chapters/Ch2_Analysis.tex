@@ -1,0 +1,119 @@
+\section{System Analysis}
+\subsection{Overall Architecture}
+The group chose the \textbf{IoT Gateway model} (Figure 2.1). The Greenhouse Node and the Soil Node do not connect to Wi-Fi. They send data over short-range radios to a Sink node attached by USB to a PC. A Python gateway on the PC converts the data to the CoreIOT Gateway MQTT API \cite{TBGW} and converts RPC commands back to radio commands. We chose this model because (1) nodes need no Wi-Fi credentials and use less energy; (2) ESP-NOW and BLE are both required technology elements; and (3) the gateway can keep a local UI and history that work offline. Smart behaviour that must be visible in the cloud (automatic control, alarms) is still implemented on CoreIOT with RuleChain, so the design combines both models.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{Images/fig2_1_arch.png}
+\caption*{Figure 2.1: Overall system architecture (data flow solid, control flow dashed)}
+\end{figure}
+\subsection{Functional Decomposition}
+Figure 2.2 decomposes the features into acquisition, transmission, processing/AI, storage, display, and control/alert functions.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{Images/fig2_2_decomp.png}
+\caption*{Figure 2.2: Functional decomposition diagram}
+\end{figure}
+\subsection{Feature Layers}
+\subsubsection{Sensor Layer}
+\textbf{Requirements:} air temperature/humidity accurate to about ±0.5 °C / ±3 \% RH, relative light level, and soil moisture; at least one sensor must reach the system over BLE (T03).
+
+\begin{itemize}
+  \item \textbf{DHT20} (I2C, address 0x38): ±0.5 °C and ±3 \% RH typical accuracy \cite{DHT20}. Chosen over DHT11/DHT22 because it uses I2C (no timing-critical single-wire protocol) and is included in the YoloUNO kit. Read every 5 s.
+  \item \textbf{Light sensor} (photoresistor, analog, GPIO1/A0): converted to 0–100 \% with a two-point dark/bright calibration. Read every 5 s.
+  \item \textbf{Soil moisture} (resistive probe, analog, GPIO1/A0 of a second YoloUNO): averaged over 12 ADC samples and converted to 0–100 \% with dry/wet calibration. Read every 10 s.
+\end{itemize}
+
+The soil sensor sits on a separate node because in a real greenhouse it is placed in the pot, away from the climate sensors and actuators. BLE advertising is the lowest-energy way for this node to report: it needs no connection or pairing, and any number of receivers can listen \cite{BLE}. Both nodes have a \textbf{simulation mode} (selectable over the Serial console) so that the whole pipeline can be tested without sensors.
+\subsubsection{Communication Layer}
+Four links are used (Table 2.1).
+
+{\small
+\begin{longtable}{|C{\dimexpr0.176\linewidth-2\tabcolsep\relax}|L{\dimexpr0.218\linewidth-2\tabcolsep\relax}|L{\dimexpr0.306\linewidth-2\tabcolsep\relax}|L{\dimexpr0.270\linewidth-2\tabcolsep\relax}|}
+\caption*{Table 2.1: Communication links}\\
+\hline
+\rowcolor{gray!15}\textbf{Link} & \textbf{Technology} & \textbf{Format} & \textbf{Why chosen} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!15}\textbf{Link} & \textbf{Technology} & \textbf{Format} & \textbf{Why chosen} \\ \hline
+\endhead
+Greenhouse Node ⇄ Sink & ESP-NOW, channel 1, unicast (T06) & Packed C structs: TelemetryMsg 14 B, CmdMsg 8 B, AckMsg 10 B & Connectionless, latency of a few ms, no access point needed, bidirectional with MAC-level ACK \cite{ESPNOW} \\ \hline
+Soil Node → Sink & BLE legacy advertising (T03) & Manufacturer data 11 B: company 0xFFFF, magic ‘GH’, ver, node id, seq, moisture \%, battery ×100 & Lowest energy, no pairing, one-to-many \\ \hline
+Sink ⇄ PC Gateway & USB CDC Serial 115200 bit/s & One JSON object per line: tele / ble / ack (up), cmd (down) & Simple, debuggable, power over the same cable \\ \hline
+PC Gateway ⇄ CoreIOT & MQTT 1883, Gateway API (T08) & v1/gateway/connect, telemetry, attributes, rpc & One connection serves many devices; standard ThingsBoard API \cite{TBGW} \\ \hline
+\end{longtable}
+}
+
+The reliability mechanisms are: a 16-bit sequence number in every packet (duplicate and gap detection); a CMD/ACK transaction in which the Sink resends a command up to 3 times every 300 ms; a gateway-side 3 s timeout that answers \texttt{node\_offline} to CoreIOT; and silence detection that declares a node offline after 15 s (Greenhouse Node) or 60 s (Soil Node) and sends \texttt{v1/gateway/disconnect}.
+\subsubsection{IoT Gateway Layer}
+\textbf{Platform:} a Windows PC running Python 3.12. A Raspberry Pi would also work because the code only uses \texttt{pyserial}, \texttt{paho-mqtt}, \texttt{sqlite3} and the standard HTTP server. The gateway:
+
+\begin{itemize}
+  \item reads JSON lines from the Sink, validates them and publishes telemetry and client attributes for the child devices \texttt{GH\_NODE\_01} and \texttt{SOIL\_BLE\_01} (T08);
+  \item receives RPCs (\texttt{setPump}, \texttt{setFan}, \texttt{setLed}, \texttt{get*}, \texttt{getStatus}) and the shared attribute \texttt{mode}, enforces the Auto/Manual lock, converts them into \texttt{cmd} lines and replies to the RPC after the ACK arrives (T08);
+  \item stores every sample, device-state change and derived alert in a local SQLite database;
+  \item serves a local web UI on port 8080 for monitoring and control that does not depend on the Internet (T10);
+  \item hosts the Gemini virtual assistant (N01).
+\end{itemize}
+
+Synchronisation with a gateway device on CoreIOT (T15) is not implemented. The gateway connects with the access token of a device created with the \textit{Is gateway} option, which is the standard Gateway API usage.
+\subsubsection{Artificial Intelligence Layer}
+\textbf{Task:} forecasting, framed as 3-class classification. Given the last 15 minutes of temperature, humidity and light (one averaged sample per minute), predict whether the temperature 10 minutes later will be lower (\textit{cooling}), similar (\textit{stable}) or higher (\textit{warming}) than now, using a dead-band of ±0.08 °C. A forecast lets the RuleChain start the fan \textit{before} the greenhouse becomes hot, instead of waiting for a fixed threshold.
+
+\textbf{Where it runs:} on the Greenhouse Node (T04), with TensorFlow Lite Micro \cite{TFLM}. Running on the node keeps the prediction available when the gateway or the cloud is down, and the result costs only 2 bytes in the telemetry packet (\texttt{ai\_label}, \texttt{ai\_conf}). \textbf{Tooling (T05):} \texttt{gateway.py -{}-log} records real telemetry to CSV, and \texttt{ml/train.py} performs windowing, training, int8 quantisation \cite{QUANT}, evaluation and export to \texttt{model\_data.h}. AI on the gateway (T09) and on a GPU (N04) are not used.
+\subsubsection{Application Layer and CoreIOT Platform}
+\begin{itemize}
+  \item \textbf{Device profiles} \texttt{greenhouse-node} and \texttt{soil-ble-node}, one dashboard \textit{Smart Greenhouse} whose entity aliases select devices by type, and RPC switches (T11).
+  \item \textbf{RuleChain} \textit{Greenhouse Automation}, called from the Root Rule Chain on \textit{Post telemetry}, implements automatic control (T12) \cite{TBRE}.
+  \item \textbf{Alarm rule} \textit{High temperature} in the device profile (create > 35 °C, clear < 33 °C), delivered by the Notification center rules \textit{New alarm} and \textit{Alarm update} (T13) \cite{TBNOTIF}.
+  \item \textbf{Local UI} and \textbf{virtual assistant} on the gateway (T10, N01) \cite{GEMINI}.
+\end{itemize}
+\subsection{Feature – Technology Element Mapping}
+Table 2.2 links every feature of Section 1.4 to the technology elements claimed for grading.
+{\small
+\begin{longtable}{|C{\dimexpr0.114\linewidth-2\tabcolsep\relax}|L{\dimexpr0.369\linewidth-2\tabcolsep\relax}|C{\dimexpr0.156\linewidth-2\tabcolsep\relax}|L{\dimexpr0.332\linewidth-2\tabcolsep\relax}|}
+\caption*{Table 2.2: Mapping of features to technology elements}\\
+\hline
+\rowcolor{gray!15}\textbf{Feature} & \textbf{Short description} & \textbf{Technology codes} & \textbf{Device / Component} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!15}\textbf{Feature} & \textbf{Short description} & \textbf{Technology codes} & \textbf{Device / Component} \\ \hline
+\endhead
+F01, F02 & Air climate sensing on the Greenhouse Node, sent by ESP-NOW & T06, T08 & Greenhouse Node → Sink → Gateway \\ \hline
+F03 & Soil moisture over BLE advertising & T03 & Soil Node → Sink \\ \hline
+F04 & On-device temperature-trend inference & T04 & Greenhouse Node (TFLite Micro) \\ \hline
+F05 & Data logging, training and int8 export & T05 & gateway.py -{}-log, ml/train.py \\ \hline
+F06 & Aggregation, MQTT bridge, command delivery with ACK & T06, T08 & Sink + PC Gateway \\ \hline
+F07 & Device profiles, entity aliases, dashboard, RPC switches & T11 & CoreIOT \\ \hline
+F08 & Automatic control rules & T12 & CoreIOT RuleChain \\ \hline
+F09 & Alarm rule and notification & T13 & CoreIOT device profile + Notification center \\ \hline
+F10 & Local monitoring/control UI and history & T10 & PC Gateway \\ \hline
+F11 & LLM virtual assistant with function calling & N01 & PC Gateway + Gemini API \\ \hline
+\end{longtable}
+}
+\subsection{New Technologies}
+Besides the listed elements, the project uses two supporting technologies: \textbf{SQLite} as an embedded database for local history on the gateway, and \textbf{Google Gemini with function calling} \cite{GEMINI} as the language model behind N01. Function calling lets the model request one of a fixed set of Python functions (e.g. \texttt{get\_daily\_summary}, \texttt{control\_fan}). The gateway executes the function and returns JSON, so the model answers from real data instead of guessing, and it can only perform the actions that are explicitly allowed.
+\subsection{Hardware List}
+{\small
+\begin{longtable}{|C{\dimexpr0.062\linewidth-2\tabcolsep\relax}|L{\dimexpr0.311\linewidth-2\tabcolsep\relax}|L{\dimexpr0.223\linewidth-2\tabcolsep\relax}|C{\dimexpr0.062\linewidth-2\tabcolsep\relax}|L{\dimexpr0.311\linewidth-2\tabcolsep\relax}|}
+\caption*{Table 2.3: Hardware list}\\
+\hline
+\rowcolor{gray!15}\textbf{No.} & \textbf{Device / Component} & \textbf{Interface} & \textbf{Qty} & \textbf{Role in the system} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!15}\textbf{No.} & \textbf{Device / Component} & \textbf{Interface} & \textbf{Qty} & \textbf{Role in the system} \\ \hline
+\endhead
+1 & YoloUNO (ESP32-S3) — Greenhouse Node & Wi-Fi (ESP-NOW), Grove I2C/ADC/GPIO & 1 & Sensing, actuation, TinyML inference \\ \hline
+2 & YoloUNO (ESP32-S3) — Soil Node & BLE, ADC & 1 & Soil moisture sensing and BLE advertising \\ \hline
+3 & Freenove ESP32-S3-WROOM — Sink Node & ESP-NOW, BLE scan, USB Serial & 1 & Local aggregator / radio bridge to the PC \\ \hline
+4 & DHT20 temperature/humidity module & I2C (0x38) & 1 & Air temperature and humidity \\ \hline
+5 & OhStem Light Sensor (photoresistor) & Analog & 1 & Light intensity \\ \hline
+6 & OhStem Moisture Sensor (resistive probe) & Analog & 1 & Soil moisture \\ \hline
+7 & OhStem Mini Fan module (DC motor + transistor) & Digital out & 1 & Ventilation actuator \\ \hline
+8 & OhStem USB output module + 5 V mini submersible pump & Digital out (USB power switch) & 1 & Irrigation actuator \\ \hline
+9 & OhStem RGB LED module (4 × WS2812) & 1-wire NeoPixel & 1 & Grow light actuator \\ \hline
+10 & Laptop / PC (Windows 11, Python 3.12) & USB, Wi-Fi/Ethernet & 1 & IoT Gateway, local UI, assistant \\ \hline
+11 & CoreIOT server (app.coreiot.io) & MQTT 1883, HTTPS & — & Cloud platform: devices, dashboard, RuleChain, alarms \\ \hline
+\end{longtable}
+}

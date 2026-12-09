@@ -1,0 +1,109 @@
+\section*{Submission Information}
+\addcontentsline{toc}{section}{Submission Information}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|L{0.33\linewidth}|L{0.6\linewidth}|}
+\hline
+\rowcolor{gray!15}\textbf{Item} & \textbf{Link / Information} \\ \hline
+GitHub repository & \url{https://github.com/quanvo070105-code/BTL-IOT} \\ \hline
+Video demo & \todo{YouTube / Google Drive link} \\ \hline
+CoreIOT dashboard (public link, if any) & \todo{optional} \\ \hline
+Submission date & \todo{dd/mm/yyyy} \\ \hline
+\end{tabular}
+\end{center}
+
+\section*{Task Assignment Table}
+\addcontentsline{toc}{section}{Task Assignment Table}
+
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|C{0.05\linewidth}|L{0.2\linewidth}|C{0.13\linewidth}|L{0.39\linewidth}|C{0.08\linewidth}|}
+\hline
+\rowcolor{gray!15}\textbf{No.} & \textbf{Full name} & \textbf{Student ID} & \textbf{Assigned tasks} & \textbf{Share} \\ \hline
+1 & Vo Minh Quan & 2353022 & PC IoT Gateway: Serial--MQTT bridge, RPC/ACK, mode lock (T08); local web UI (T10); data logging, training and int8 export of the TinyML model (T05); CoreIOT device profiles and dashboard (T11), RuleChain (T12), alarm and notification (T13); integration, testing and report. & 50\% \\ \hline
+2 & Phan Nguyen Tien Dat & 2352241 & Hardware assembly and wiring; Greenhouse Node firmware: sensors, actuators and on-device TinyML inference (T04); ESP-NOW protocol and Sink Node (T06); Soil BLE Node and Sink BLE scanner (T03); gateway SQLite history and Gemini virtual assistant (N01); demo video. & 50\% \\ \hline
+\end{longtable}
+
+\section*{Technology Element Self-Assessment Table}
+\addcontentsline{toc}{section}{Technology Element Self-Assessment Table}
+
+\renewcommand{\arraystretch}{1.2}
+{\small
+\begin{longtable}{|C{0.07\linewidth}|L{0.31\linewidth}|C{0.06\linewidth}|C{0.09\linewidth}|C{0.13\linewidth}|L{0.15\linewidth}|}
+\caption*{Table A: Technology elements (maximum 8 points)}\\
+\hline
+\rowcolor{gray!15}\textbf{ID} & \textbf{Technology element} & \textbf{Pts} & \textbf{Done?} & \textbf{Report section} & \textbf{Evidence} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!15}\textbf{ID} & \textbf{Technology element} & \textbf{Pts} & \textbf{Done?} & \textbf{Report section} & \textbf{Evidence} \\ \hline
+\endhead
+\multicolumn{6}{|l|}{\cellcolor{gray!8}\textbf{Group 1 -- Sensors}} \\ \hline
+T01 & Sensor using the I\textsuperscript{2}C interface on Tasmota & 0.5 & No & -- & -- \\ \hline
+T02 & Sensor using the Modbus RS485 interface & 1.0 & No & -- & -- \\ \hline
+T03 & Sensor connected to another device via BLE & 1.5 & \textbf{Yes} & 2.3.1, 3.2.2--3.2.3, 3.3 & Fig. 3.6; video \todo{mm:ss} \\ \hline
+\multicolumn{6}{|l|}{\cellcolor{gray!8}\textbf{Group 2 -- On-device Artificial Intelligence (TinyML)}} \\ \hline
+T04 & Information inferred by AI (TinyML running on the device) & 1.0 & \textbf{Yes} & 2.3.4, 3.2.1, 3.5.3 & Fig. 3.4, 3.12, 3.13; video \todo{mm:ss} \\ \hline
+T05 & Tooling for data collection, training and exporting a TinyML model & 1.0 & \textbf{Yes} & 3.5.1--3.5.3 & Fig. 3.10, 3.11; video \todo{mm:ss} \\ \hline
+\multicolumn{6}{|l|}{\cellcolor{gray!8}\textbf{Group 3 -- Local Communication and Interfaces}} \\ \hline
+T06 & Wireless communication using ESP-NOW & 1.5 & \textbf{Yes} & 2.3.2, 3.3 & Fig. 3.5, 3.6; video \todo{mm:ss} \\ \hline
+T07 & On-device web server (self-implemented -- local display and control) & 1.0 & No & 3.2.4 & -- \\ \hline
+\multicolumn{6}{|l|}{\cellcolor{gray!8}\textbf{Group 4 -- Local IoT Gateway}} \\ \hline
+T08 & IoT Gateway on a PC: aggregates data, sends it to CoreIOT, receives control commands and distributes them to devices on the local network & 1.0 & \textbf{Yes} & 2.3.3, 3.4 & Fig. 3.7, 3.8; RPC log in 3.4; video \todo{mm:ss} \\ \hline
+T09 & AI function running on the local IoT Gateway & 1.0 & No & -- & -- \\ \hline
+T10 & Monitoring and control interface on the local IoT Gateway & 1.0 & \textbf{Yes} & 3.4 & Fig. 3.9; video \todo{mm:ss} \\ \hline
+\multicolumn{6}{|l|}{\cellcolor{gray!8}\textbf{Group 5 -- CoreIOT Platform}} \\ \hline
+T11 & Using templates to develop the application, design dashboards, and monitor and control remotely & 1.0 & \textbf{Yes} & 3.6.1 & Fig. 3.13, 3.14; video \todo{mm:ss} \\ \hline
+T12 & Using RuleChain to develop smart features & 1.0 & \textbf{Yes} & 3.6.2 & Fig. 3.15--3.17; video \todo{mm:ss} \\ \hline
+T13 & Sending alert notifications when data exceeds a threshold & 0.5 & \textbf{Yes} & 3.6.2 & Fig. 3.18--3.21; video \todo{mm:ss} \\ \hline
+T14 & OTA firmware updates for devices & 2.0 & No & 3.6.3 & -- \\ \hline
+T15 & IoT Gateway on CoreIOT synchronized with the local IoT Gateway & 2.0 & No & -- & -- \\ \hline
+\end{longtable}
+
+\begin{longtable}{|C{0.07\linewidth}|L{0.31\linewidth}|C{0.06\linewidth}|C{0.09\linewidth}|C{0.13\linewidth}|L{0.15\linewidth}|}
+\caption*{Table B: Advanced features (maximum 1 point)}\\
+\hline
+\rowcolor{gray!15}\textbf{ID} & \textbf{Advanced feature} & \textbf{Pts} & \textbf{Done?} & \textbf{Report section} & \textbf{Evidence} \\ \hline
+N01 & Virtual assistant -- LLM & 1.0 & \textbf{Yes} & 3.7 & Fig. 3.22; video \todo{mm:ss} \\ \hline
+N02 & Voice -- Audio & 1.0 & No & -- & -- \\ \hline
+N03 & LVGL-based display & 1.0 & No & -- & -- \\ \hline
+N04 & AI running on the device GPU & 1.0 & No & -- & -- \\ \hline
+N05 & Custom-designed mobile app & 1.0 & No & -- & -- \\ \hline
+N06 & Custom-designed dashboard able to detect and record events & 1.0 & No & -- & -- \\ \hline
+N07 & Self-deployed ThingsBoard on a local machine & 1.0 & No & -- & -- \\ \hline
+\end{longtable}
+}
+
+\begin{tcolorbox}[colback=blue!3, colframe=blue!45!black]
+\textbf{Total self-assessed score:} Technology: \textbf{8}/8 (implemented elements sum to 9.5, capped at 8) \quad--\quad Advanced: \textbf{1}/1
+\end{tcolorbox}
+
+\section*{List of Abbreviations}
+\addcontentsline{toc}{section}{List of Abbreviations}
+
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|L{0.25\linewidth}|L{0.67\linewidth}|}
+\hline
+\rowcolor{gray!15}\textbf{Abbreviation} & \textbf{Meaning} \\ \hline
+\endhead
+ACK & Acknowledgement \\ \hline
+ADC & Analog-to-Digital Converter \\ \hline
+BLE & Bluetooth Low Energy \\ \hline
+ESP-NOW & Espressif connectionless Wi-Fi peer-to-peer protocol \\ \hline
+GPIO & General-Purpose Input/Output \\ \hline
+I\textsuperscript{2}C & Inter-Integrated Circuit bus \\ \hline
+JSON & JavaScript Object Notation \\ \hline
+LLM & Large Language Model \\ \hline
+MAC & Medium Access Control (hardware) address \\ \hline
+MLP & Multi-Layer Perceptron \\ \hline
+MQTT & Message Queuing Telemetry Transport \\ \hline
+OTA & Over-The-Air (remote firmware update) \\ \hline
+RH & Relative Humidity \\ \hline
+RPC & Remote Procedure Call \\ \hline
+RSSI & Received Signal Strength Indicator \\ \hline
+SIM & Simulation mode of the node firmware \\ \hline
+TBEL & ThingsBoard Expression Language \\ \hline
+TFLite Micro & TensorFlow Lite for Microcontrollers \\ \hline
+TinyML & Tiny Machine Learning \\ \hline
+UI & User Interface \\ \hline
+\end{longtable}
+\newpage
