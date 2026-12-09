@@ -1,85 +1,91 @@
+// Actuator driver for the OhStem modules on Yolo UNO:
+//   fan  -> mini DC fan module (digital, active HIGH)
+//   pump -> USB power output module driving a USB mini pump (digital, active HIGH)
+//   led  -> RGB LED module with 4 x WS2812 (NeoPixel)
+// Each output drives both GPIOs of its Grove port (see app_config.h).
 #include "drivers/relay_driver.h"
 #include "common/app_config.h"
 
-namespace {
-void logRelayTransition(
-    const char* name,
-    bool previous,
-    bool enabled,
-    int pin
-) {
-    if (previous == enabled) return;
-
 #if GH_RELAYS_ENABLED
-    const uint8_t level = enabled
-        ? (GH_RELAY_ACTIVE_LOW ? LOW : HIGH)
-        : (GH_RELAY_ACTIVE_LOW ? HIGH : LOW);
-    Serial.printf(
-        "# PERIPHERAL %s: %s -> %s (gpio=%d level=%s)\n",
-        name,
-        previous ? "ON" : "OFF",
-        enabled ? "ON" : "OFF",
-        pin,
-        level == HIGH ? "HIGH" : "LOW"
-    );
-#else
-    Serial.printf(
-        "# PERIPHERAL %s: %s -> %s (logical_only=true gpio=%d)\n",
-        name,
-        previous ? "ON" : "OFF",
-        enabled ? "ON" : "OFF",
-        pin
-    );
+#include <Adafruit_NeoPixel.h>
+namespace {
+Adafruit_NeoPixel gLedA(GH_LED_COUNT, GH_LED_PIN_A, NEO_GRB + NEO_KHZ800);
+Adafruit_NeoPixel gLedB(GH_LED_COUNT, GH_LED_PIN_B, NEO_GRB + NEO_KHZ800);
+
+uint8_t levelFor(bool enabled) {
+    return (enabled != GH_OUTPUT_ACTIVE_LOW) ? HIGH : LOW;
+}
+
+void writePair(int pinA, int pinB, bool enabled) {
+    digitalWrite(pinA, levelFor(enabled));
+    digitalWrite(pinB, levelFor(enabled));
+}
+
+void writeLed(bool enabled) {
+    const uint32_t color = enabled
+        ? Adafruit_NeoPixel::Color(GH_LED_COLOR_R, GH_LED_COLOR_G, GH_LED_COLOR_B)
+        : 0;
+    gLedA.fill(color, 0, GH_LED_COUNT);
+    gLedB.fill(color, 0, GH_LED_COUNT);
+    gLedA.show();
+    gLedB.show();
+}
+}  // namespace
 #endif
+
+namespace {
+void logTransition(const char* name, bool previous, bool enabled, int pinA, int pinB) {
+    if (previous == enabled) return;
+    Serial.printf("# PERIPHERAL %s: %s -> %s (gpio=%d/%d%s)\n",
+                  name, previous ? "ON" : "OFF", enabled ? "ON" : "OFF",
+                  pinA, pinB, GH_RELAYS_ENABLED ? "" : " logical_only=true");
 }
-}
+}  // namespace
 
 void RelayDriver::begin() {
 #if GH_RELAYS_ENABLED
-    Serial.println("# GPIO relay outputs: ENABLED");
-    const uint8_t offLevel = GH_RELAY_ACTIVE_LOW ? HIGH : LOW;
-    digitalWrite(GH_PUMP_RELAY_PIN, offLevel);
-    digitalWrite(GH_FAN_RELAY_PIN, offLevel);
-    digitalWrite(GH_LED_RELAY_PIN, offLevel);
-    pinMode(GH_PUMP_RELAY_PIN, OUTPUT);
-    pinMode(GH_FAN_RELAY_PIN, OUTPUT);
-    pinMode(GH_LED_RELAY_PIN, OUTPUT);
+    Serial.println("# Actuator outputs: ENABLED (fan D4-D3, pump D6-D5, RGB LED D8-D7)");
+    const int pins[] = {GH_FAN_PIN_A, GH_FAN_PIN_B, GH_PUMP_PIN_A, GH_PUMP_PIN_B};
+    for (int pin : pins) {
+        digitalWrite(pin, levelFor(false));
+        pinMode(pin, OUTPUT);
+    }
+    gLedA.begin();
+    gLedB.begin();
+    gLedA.setBrightness(GH_LED_BRIGHTNESS);
+    gLedB.setBrightness(GH_LED_BRIGHTNESS);
+    writeLed(false);
 #else
-    Serial.println("# GPIO relay outputs: DISABLED (logical state only)");
+    Serial.println("# Actuator outputs: DISABLED (logical state only)");
 #endif
-    setPump(false);
-    setFan(false);
-    setLed(false);
+    pumpOn_ = fanOn_ = ledOn_ = false;
 }
 
 void RelayDriver::writeRelay(int pin, bool enabled) {
-#if GH_RELAYS_ENABLED
-    const uint8_t onLevel = GH_RELAY_ACTIVE_LOW ? LOW : HIGH;
-    const uint8_t offLevel = GH_RELAY_ACTIVE_LOW ? HIGH : LOW;
-    digitalWrite(pin, enabled ? onLevel : offLevel);
-#else
     (void)pin;
-    (void)enabled;
-#endif
+    (void)enabled;  // kept for header compatibility; outputs are written per device below
 }
 
 void RelayDriver::setPump(bool enabled) {
-    const bool previous = pumpOn_;
+    logTransition("pump", pumpOn_, enabled, GH_PUMP_PIN_A, GH_PUMP_PIN_B);
     pumpOn_ = enabled;
-    logRelayTransition("pump", previous, enabled, GH_PUMP_RELAY_PIN);
-    writeRelay(GH_PUMP_RELAY_PIN, enabled);
+#if GH_RELAYS_ENABLED
+    writePair(GH_PUMP_PIN_A, GH_PUMP_PIN_B, enabled);
+#endif
 }
 
 void RelayDriver::setFan(bool enabled) {
-    const bool previous = fanOn_;
+    logTransition("fan", fanOn_, enabled, GH_FAN_PIN_A, GH_FAN_PIN_B);
     fanOn_ = enabled;
-    logRelayTransition("fan", previous, enabled, GH_FAN_RELAY_PIN);
-    writeRelay(GH_FAN_RELAY_PIN, enabled);
+#if GH_RELAYS_ENABLED
+    writePair(GH_FAN_PIN_A, GH_FAN_PIN_B, enabled);
+#endif
 }
 
 void RelayDriver::setLed(bool enabled) {
-    const bool previous = ledOn_;
+    logTransition("led", ledOn_, enabled, GH_LED_PIN_A, GH_LED_PIN_B);
     ledOn_ = enabled;
-    logRelayTransition("led", previous, enabled, GH_LED_RELAY_PIN);
-    writeRelay(GH_LED_RELAY_PIN, enabled);
+#if GH_RELAYS_ENABLED
+    writeLed(enabled);
+#endif
 }

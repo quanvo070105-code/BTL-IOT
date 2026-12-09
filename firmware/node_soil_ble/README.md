@@ -61,6 +61,8 @@ Giữ đúng Company ID, Magic, độ dài, thứ tự byte và version; thay đ
 - `SOIL_ADC_DRY_RAW`: đo thực tế khi đầu dò khô/ngoài không khí.
 - `SOIL_ADC_WET_RAW`: đo thực tế tại mức ướt đã quy ước.
 
+Cắm Moisture Sensor (OhStem) vào cổng **vàng** `A1 - A0`. Gõ `probe` trong Serial Monitor rồi nhúng đầu dò vào nước: chân nào đổi giá trị là chân đúng (nếu là A1 thì sửa `SOIL_ADC_PIN = 2`), đồng thời ghi lại raw khô/ướt.
+
 Các raw mặc định 3000/1400 chỉ là giá trị khởi tạo, chưa phải calibration của đầu dò cụ thể. Khi chưa có đầu dò, giữ SIM.
 
 ## 6. Build / Upload

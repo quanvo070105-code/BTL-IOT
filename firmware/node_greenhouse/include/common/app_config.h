@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <sdkconfig.h>   // CONFIG_IDF_TARGET_* for the output guard below
 
 // -----------------------------------------------------------------------------
 // Protocol / radio
@@ -23,7 +24,8 @@ static constexpr uint8_t GH_SINK_MAC[6] = {
 // -----------------------------------------------------------------------------
 static constexpr int GH_I2C_SDA_PIN = 11;
 static constexpr int GH_I2C_SCL_PIN = 12;
-static constexpr int GH_LIGHT_SENSOR_PIN = 1; // Yolo UNO A0
+static constexpr int GH_LIGHT_SENSOR_PIN = 1;     // A0 (yellow port "A1 - A0")
+static constexpr int GH_LIGHT_SENSOR_ALT_PIN = 2; // A1, other GPIO of the same port (see 'probe')
 static constexpr uint16_t GH_LIGHT_ADC_DARK_RAW = 3500;
 static constexpr uint16_t GH_LIGHT_ADC_BRIGHT_RAW = 800;
 static constexpr uint8_t GH_LIGHT_ADC_SAMPLES = 8;
@@ -47,15 +49,36 @@ enum class SimulationTrend : uint8_t {
 };
 
 // -----------------------------------------------------------------------------
-// Relay outputs
+// Actuator outputs (OhStem modules on Yolo UNO Grove ports)
 // -----------------------------------------------------------------------------
-// Keep real power outputs disabled unless the actual relay module/pinout has
-// been verified. Commands still update logical state for Sink/Gateway testing.
+// Each 4-pin Grove port carries TWO GPIOs (label "D4 - D3" = GPIO7 / GPIO6).
+// A module wires its SIG to one of them, so every output drives BOTH GPIOs of
+// its port; the unused one is NC on the module, so this is harmless.
+//
+//   Fan   : mini DC fan module (transistor, active HIGH) -> white port "D4 - D3"
+//   Pump  : USB power output module + USB mini pump      -> white port "D6 - D5"
+//   LED   : RGB LED module, 4 x WS2812 (NeoPixel)        -> white port "D8 - D7"
+//   DHT20 : I2C                                          -> any red I2C port
+//   Light : light sensor module (analog)                 -> yellow port "A1 - A0"
+// Outputs only on ESP32-S3 (Yolo UNO). On a classic ESP32 (env esp32dev) GPIO6..11
+// are the SPI flash pins, so driving them would crash the board.
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#define GH_RELAYS_ENABLED          1      // 0 = logical state only (no GPIO output)
+#else
 #define GH_RELAYS_ENABLED          0
-static constexpr int GH_PUMP_RELAY_PIN = 6;
-static constexpr int GH_FAN_RELAY_PIN  = 7;
-static constexpr int GH_LED_RELAY_PIN  = 15;
-static constexpr bool GH_RELAY_ACTIVE_LOW = true;
+#endif
+static constexpr bool GH_OUTPUT_ACTIVE_LOW = false;
+static constexpr int GH_FAN_PIN_A  = 6;   // D3
+static constexpr int GH_FAN_PIN_B  = 7;   // D4
+static constexpr int GH_PUMP_PIN_A = 8;   // D5
+static constexpr int GH_PUMP_PIN_B = 9;   // D6
+static constexpr int GH_LED_PIN_A  = 10;  // D7
+static constexpr int GH_LED_PIN_B  = 17;  // D8
+static constexpr uint8_t GH_LED_COUNT = 4;
+static constexpr uint8_t GH_LED_BRIGHTNESS = 120;          // 0..255
+static constexpr uint8_t GH_LED_COLOR_R = 255;             // grow light: red + blue
+static constexpr uint8_t GH_LED_COLOR_G = 40;
+static constexpr uint8_t GH_LED_COLOR_B = 200;
 
 // -----------------------------------------------------------------------------
 // TinyML: trained model exported by ml/train.py (15 x 1-minute samples).

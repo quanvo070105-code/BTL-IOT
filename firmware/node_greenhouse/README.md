@@ -56,16 +56,26 @@ node_greenhouse/
 - `processing`: xác thực command, chống trùng và tạo ACK.
 - `app`: điều phối lịch chạy, Serial console, LCD và telemetry.
 
-## 4. Pin và hiệu chuẩn khi có thiết bị thật
+## 4. Đấu nối phần cứng (module OhStem trên Yolo UNO)
 
-| Thiết bị | Cấu hình mặc định |
-|---|---|
-| DHT20 | I2C SDA GPIO11 / SCL GPIO12, địa chỉ 0x38 |
-| LCD 1602 I2C | Cùng bus I2C, địa chỉ 0x27 |
-| LDR | Yolo UNO A0 = GPIO1 |
-| Relay pump/fan/LED | GPIO6/7/15, **output đang disable** |
+Mỗi cổng Grove 4 chân của Yolo UNO mang **2 GPIO** (nhãn `D4 - D3` = GPIO7 / GPIO6). Module chỉ dùng 1 chân SIG, nên firmware xuất lệnh ra **cả 2 GPIO** của cổng; chân còn lại là NC trên module nên không ảnh hưởng.
 
-DHT20/LCD không được khởi tạo ở chế độ SIM. Khi có cảm biến thật, kiểm tra đúng module, hiệu chuẩn `GH_LIGHT_ADC_DARK_RAW` và `GH_LIGHT_ADC_BRIGHT_RAW`; không coi giá trị mặc định là hiệu chuẩn chính thức. LCD chỉ bật bằng Serial `lcd on` khi phần cứng đã được kết nối. Relay GPIO vẫn `GH_RELAYS_ENABLED 0` vì chưa xác định chắc chắn loại module relay và sơ đồ chân thực tế. Các lệnh điều khiển vẫn cập nhật trạng thái logic để test Gateway, nhưng không xuất điện áp điều khiển ra tải.
+| Thiết bị | Module | Cổng trên Yolo UNO | GPIO |
+|---|---|---|---|
+| Nhiệt độ/độ ẩm | DHT20 (I2C, 0x38) | Cổng **đỏ** I2C bất kỳ | SDA 11 / SCL 12 |
+| Ánh sáng | Light Sensor (analog) | Cổng **vàng** `A1 - A0` | 1 (A0), dự phòng 2 (A1) |
+| Quạt | Mini fan (transistor, mức HIGH = chạy) | Cổng **trắng** `D4 - D3` | 6 + 7 |
+| Bơm | Module USB output + bơm mini USB | Cổng **trắng** `D6 - D5` | 8 + 9 |
+| Đèn | RGB LED 4 × WS2812 (NeoPixel) | Cổng **trắng** `D8 - D7` | 10 + 17 |
+| LCD 1602 | Tùy chọn, mặc định tắt | Cổng đỏ I2C | 0x27 |
+
+Kiểm tra nhanh sau khi nạp (Serial Monitor 115200):
+
+1. `probe`: in giá trị ADC của A0/A1 và quét I2C. Phải thấy `0x38` (DHT20). Che/mở cảm biến ánh sáng: chân nào đổi giá trị là chân đúng; nếu là A1 thì sửa `GH_LIGHT_SENSOR_PIN = 2`.
+2. `out fan on`, `out pump on`, `out led on` rồi `... off`: quạt quay, bơm chạy, 4 LED sáng tím (grow light).
+3. `sim off`: chuyển sang đọc cảm biến thật. Ghi lại giá trị ADC khi che tối / chiếu sáng để chỉnh `GH_LIGHT_ADC_DARK_RAW` và `GH_LIGHT_ADC_BRIGHT_RAW`.
+
+Màu/độ sáng LED: `GH_LED_COLOR_R/G/B`, `GH_LED_BRIGHTNESS`. Tắt toàn bộ đầu ra (chỉ giữ trạng thái logic): `GH_RELAYS_ENABLED 0`. Trên env `esp32dev` đầu ra tự tắt vì GPIO6-11 của ESP32 thường là chân flash.
 
 ## 5. Build / Upload
 
