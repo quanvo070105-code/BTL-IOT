@@ -1,0 +1,68 @@
+\section{Source Code User Guide}
+\subsection{Repository Link and Directory Structure}
+\begin{tcolorbox}[colback=gray!5, colframe=gray!60]
+\centering
+\url{https://github.com/quanvo070105-code/BTL-IOT}
+\end{tcolorbox}
+\begin{lstlisting}[style=plain,numbers=none,basicstyle=\ttfamily\footnotesize]
+BTL-IOT/
+|-- firmware/
+|   |-- node_greenhouse/  # YoloUNO #1: sensors, actuators, TinyML
+|   |-- node_soil_ble/    # YoloUNO #2: soil moisture, BLE
+|   `-- sink_node/        # Sink: ESP-NOW + BLE scan -> Serial
+|-- shared/              # protocol.h, serial_samples.jsonl
+|-- gateway/             # gateway.py, local_ui.py, assistant.py,
+|                        # history_store.py, fake_sink.py, tests/
+|-- ml/                  # train.py, export/ (model.tflite, .h)
+|-- coreiot/             # dashboard.json, rulechain_*.json
+|-- docs/evidence/       # screenshots and logs per element
+`-- README.md
+\end{lstlisting}
+\subsection{Environment Requirements}
+\begin{itemize}
+  \item \textbf{Hardware:} 2 × YoloUNO (ESP32-S3), 1 × ESP32-S3 board for the Sink, the modules in Table 2.2, USB cables, a PC.
+  \item \textbf{Firmware:} VS Code + PlatformIO Core 6.x, platform \texttt{espressif32@8.0.0}. Libraries (installed automatically from \texttt{platformio.ini}): LiquidCrystal\_I2C 1.1.4, ESP\_TF 2.1.1 (TFLite Micro), Adafruit NeoPixel 1.12, ArduinoJson 7, NimBLE-Arduino 2.5.1.
+  \item \textbf{Gateway:} Python 3.12 (python.org build recommended on Windows), \texttt{paho-mqtt ≥ 2.0}, \texttt{pyserial}, \texttt{python-dotenv}, \texttt{google-genai} (optional, for N01).
+  \item \textbf{ML tooling:} \texttt{tensorflow-cpu}, \texttt{pandas}, \texttt{numpy}, \texttt{scikit-learn}, \texttt{matplotlib} (see \texttt{ml/requirements.txt}).
+  \item \textbf{Cloud:} a CoreIOT tenant account; a Google AI Studio API key for the assistant (optional).
+\end{itemize}
+\subsection{Installation and Configuration}
+\textbf{1. Clone and install the gateway}
+
+\begin{lstlisting}[style=plain,numbers=none,basicstyle=\ttfamily\footnotesize]
+git clone https://github.com/quanvo070105-code/BTL-IOT
+cd BTL-IOT
+python -m venv .venv
+.venv\Scripts\python -m pip install -r gateway\requirements.txt
+copy gateway\.env.example gateway\.env
+\end{lstlisting}
+
+Edit \texttt{gateway/.env}: \texttt{COREIOT\_HOST=app.coreiot.io}, \texttt{COREIOT\_PORT=1883}, \texttt{GW\_TOKEN=<access token of the gateway device>}, optionally \texttt{GEMINI\_API\_KEY}. Never commit this file; it is in \texttt{.gitignore}.
+
+\textbf{2. CoreIOT.} Create a device \texttt{GH\_GATEWAY} with \textit{Is gateway} enabled and copy its access token. Create the device profiles \texttt{greenhouse-node} and \texttt{soil-ble-node} (the child devices are created automatically by the gateway). Import \texttt{coreiot/dashboard.json} (Dashboards → + → Import). Import \texttt{coreiot/rulechain\_greenhouse\_automation.json} (Rule chains → + → Import) and save it. In the Root Rule Chain, add a \textit{rule chain} node pointing to \textit{Greenhouse Automation} and connect it from \textit{Message Type Switch} with the label \textit{Post telemetry}. Add the alarm rule (temp > 35 create, < 33 clear) to \texttt{greenhouse-node} and check that the Notification center rules \textit{New alarm} / \textit{Alarm update} are enabled.
+
+\textbf{3. Firmware configuration.} Flash the Sink first and note its STA MAC. Put it in \texttt{GH\_SINK\_MAC} (\texttt{firmware/node\_greenhouse/include/common/app\_config.h}). Flash the Greenhouse Node, read its MAC from the Serial Monitor and put it in \texttt{GH\_NODE\_MAC} (\texttt{firmware/sink\_node/include/common/app\_config.h}). Reflash the Sink. The Soil Node needs no MAC configuration. Calibrate the light and soil raw values with the \texttt{probe} command.
+\subsection{Build, Flash and Run}
+\begin{lstlisting}[style=plain,numbers=none,basicstyle=\ttfamily\footnotesize]
+# Firmware (inside each project folder)
+cd firmware/sink_node
+pio run -e freenove_esp32_s3_wroom -t upload
+cd ../node_greenhouse && pio run -e yolo_uno -t upload
+cd ../node_soil_ble   && pio run -e yolo_uno -t upload
+
+# Gateway with the real Sink (replace COM13)
+cd gateway
+..\.venv\Scripts\python gateway.py --port COM13
+# options: --dry  --ui-port 8080
+#          --log ..\ml\data\greenhouse.csv
+
+# Gateway without hardware (two terminals)
+..\.venv\Scripts\python fake_sink.py
+..\.venv\Scripts\python gateway.py
+
+# Unit tests and model training
+..\.venv\Scripts\python -m unittest discover -s tests -v
+cd ..\ml && python train.py   # or --csv data\greenhouse.csv
+\end{lstlisting}
+
+\textbf{Power-on order:} Sink (connected to the PC) → Greenhouse Node → Soil Node → gateway. \textbf{Check:} the gateway prints \texttt{-> GH\_NODE\_01 \{...\}} every 5 s and \texttt{-> SOIL\_BLE\_01 \{...\}} every 10 s; both devices appear as \textit{Active} on CoreIOT; http://localhost:8080 shows \textit{Node online | CoreIOT connected}; toggling Fan in Manual mode prints \texttt{PERIPHERAL fan: OFF -> ON} on the node console.

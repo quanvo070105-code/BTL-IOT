@@ -1,0 +1,14 @@
+digraph G { rankdir=TB; nodesep=0.35; ranksep=0.5;
+ node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, fillcolor="#e8f3f4", color="#2b5d66"]; edge [color="#2b5d66"];
+ d1 [label="UCI Occupancy dataset\n(1-min samples: T, RH, light)\nor gateway --log CSV"];
+ d2 [label="Windowing\n15 × 1-min samples\n45 features (Δ to current)"];
+ d3 [label="Labelling\nΔT over next 10 min\n< −0.08 / ±0.08 / > +0.08 °C\ncooling / stable / warming"];
+ d4 [label="Keras MLP\n45-24-12-3 (1,443 params)\nsqrt class weights"];
+ d5 [label="int8 post-training\nquantisation\nTFLite 5,000 B"];
+ d6 [label="model_data.h\n(C array + scales,\nmean/std)"];
+ d7 [label="ESP32-S3\nTFLite Micro (ESP_TF)\n1 inference / min", fillcolor="#e8f5ee", color="#1f8a5b"];
+ d8 [label="ai_label + ai_conf\nin TelemetryMsg", fillcolor="#e8f5ee", color="#1f8a5b"];
+ {rank=same; d1; d2; d3; d4;} {rank=same; d5; d6; d7; d8;}
+ d1->d2->d3->d4; d5->d6->d7->d8; d4->d5 [constraint=true];
+ d1->d5 [style=invis];
+}

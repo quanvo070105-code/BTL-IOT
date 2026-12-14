@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant U as User / RuleChain
+    participant C as CoreIOT
+    participant G as PC Gateway
+    participant S as Sink (ESP32-S3)
+    participant N as Greenhouse Node
+    U->>C: switch "Fan" ON (or RuleChain RPC setFan, by=rule)
+    C->>G: MQTT v1/gateway/rpc {device, id, method:setFan, params}
+    G->>G: check mode lock (AUTO/MANUAL) and node online
+    G->>S: Serial {"t":"cmd","node":1,"seq":17,"target":"fan","value":1}
+    S->>N: ESP-NOW CmdMsg (8 B)
+    alt ACK received
+        N->>N: apply relay, de-duplicate by seq
+        N-->>S: ESP-NOW AckMsg (10 B, status 0, new state bits)
+        S-->>G: Serial {"t":"ack","node":1,"ack_seq":17,"status":0,...}
+    else no ACK within 300 ms
+        S->>N: resend (max 3 times)
+        S-->>G: {"t":"ack","status":3} → gateway replies node_offline
+    end
+    G-->>C: RPC reply {"ok":true} + client attributes pump/fan/led
+    C-->>U: widget state updated

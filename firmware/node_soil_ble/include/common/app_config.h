@@ -11,11 +11,14 @@
 // Both Node boards are Yolo UNO / ESP32-S3. A0 is GPIO1 in the bundled variant.
 static constexpr int SOIL_ADC_PIN = 1;
 static constexpr uint8_t SOIL_ADC_SAMPLES = 12;
-static constexpr uint16_t SOIL_ADC_DRY_RAW = 3000;
-static constexpr uint16_t SOIL_ADC_WET_RAW = 1400;
+// Initial calibration placeholders only; replace with measured ADC readings
+// from this exact probe in dry soil and well-watered soil.
+static constexpr uint16_t SOIL_ADC_DRY_RAW = 0;
+static constexpr uint16_t SOIL_ADC_WET_RAW = 2600;
 static constexpr uint16_t SOIL_ADC_MAX = 4095;
 
-// Start in simulation because the soil probe is not available during bench tests.
-#define SOIL_SENSOR_SIMULATION_DEFAULT 1
+// A real soil-moisture probe is connected to A0 on the Soil Node.
+// Set to 1 only when bench-testing without the physical probe.
+#define SOIL_SENSOR_SIMULATION_DEFAULT 0
 static constexpr uint8_t SOIL_SIMULATION_INITIAL_MOISTURE = 45;
 static constexpr uint16_t SOIL_BATTERY_X100_FIXED = 370; // fixed USB-powered placeholder

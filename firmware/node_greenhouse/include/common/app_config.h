@@ -19,22 +19,28 @@ static constexpr uint8_t GH_SINK_MAC[6] = {
 };
 
 // -----------------------------------------------------------------------------
-// Yolo UNO peripherals (all external modules are optional)
+// Yolo UNO peripherals
 // -----------------------------------------------------------------------------
-static constexpr int GH_I2C_SDA_PIN = 11;
-static constexpr int GH_I2C_SCL_PIN = 12;
-static constexpr int GH_LIGHT_SENSOR_PIN = 1; // Yolo UNO A0
-static constexpr uint16_t GH_LIGHT_ADC_DARK_RAW = 3500;
-static constexpr uint16_t GH_LIGHT_ADC_BRIGHT_RAW = 800;
-static constexpr uint8_t GH_LIGHT_ADC_SAMPLES = 8;
+// DHT20: connect to one of the Yolo UNO I2C ports.
+static constexpr int GH_I2C_SDA_PIN = 11;       // SDA
+static constexpr int GH_I2C_SCL_PIN = 12;       // SCL
 static constexpr uint8_t GH_DHT20_I2C_ADDRESS = 0x38;
+
+// Light sensor: SIG -> A0 (GPIO1).
+static constexpr int GH_LIGHT_SENSOR_PIN = 1;   // A0
+static constexpr uint16_t GH_LIGHT_ADC_DARK_RAW = 0;
+static constexpr uint16_t GH_LIGHT_ADC_BRIGHT_RAW = 4095;
+static constexpr uint8_t GH_LIGHT_ADC_SAMPLES = 8;
+
+// LCD is not installed in the current hardware setup. Keep its driver and
+// configuration available, but do not initialize it by default.
 static constexpr uint8_t GH_LCD_I2C_ADDRESS = 0x27;
 static constexpr uint8_t GH_LCD_COLUMNS = 16;
 static constexpr uint8_t GH_LCD_ROWS = 2;
 
-// Boot without external sensors or LCD. Commands on the USB Serial Monitor can
-// switch simulation/sensors/LCD at runtime; no reflash is needed for demo mode.
-#define GH_SENSOR_SIMULATION_DEFAULT 1
+// Start with the installed physical sensors. Use `sim on` in Serial Monitor
+// whenever simulated input is needed for testing.
+#define GH_SENSOR_SIMULATION_DEFAULT 0
 #define GH_LCD_ENABLED_DEFAULT       0
 
 // Simulation trend selector: stable is the safe default for first boot.
@@ -47,15 +53,29 @@ enum class SimulationTrend : uint8_t {
 };
 
 // -----------------------------------------------------------------------------
-// Relay outputs
+// Yolo UNO actuator / status LED outputs
 // -----------------------------------------------------------------------------
-// Keep real power outputs disabled unless the actual relay module/pinout has
-// been verified. Commands still update logical state for Sink/Gateway testing.
-#define GH_RELAYS_ENABLED          0
-static constexpr int GH_PUMP_RELAY_PIN = 6;
-static constexpr int GH_FAN_RELAY_PIN  = 7;
-static constexpr int GH_LED_RELAY_PIN  = 15;
-static constexpr bool GH_RELAY_ACTIVE_LOW = true;
+// The existing RelayDriver API is retained. In this firmware version these
+// outputs are simple ON/OFF GPIO signals (not variable-speed PWM control).
+//
+// Dual-channel USB switching module:
+//   USB_OUTPUT1 -> D9  -> GPIO18 (currently unused)
+//   USB_OUTPUT2 -> D10 -> GPIO41 (the pump is plugged into USB_OUTPUT2)
+static constexpr int GH_USB_OUTPUT1_PIN = 18;   // D9
+static constexpr int GH_USB_OUTPUT2_PIN = 41;   // D10
+static constexpr int GH_PUMP_RELAY_PIN = GH_USB_OUTPUT2_PIN;
+
+// Mini fan module: SIG -> D5 -> GPIO8.
+static constexpr int GH_FAN_RELAY_PIN = 8;      // D5
+
+// Use only the monochrome onboard LED confirmed by the user's test code.
+// Do not configure or initialize the RGB NeoPixel in this firmware setup.
+static constexpr int GH_LED_RELAY_PIN = 48;     // Monochrome onboard LED
+
+// Enable the three configured outputs. All are active HIGH in the current
+// module examples/tested LED code: HIGH = ON, LOW = OFF.
+#define GH_RELAYS_ENABLED            1
+static constexpr bool GH_RELAY_ACTIVE_LOW = false;
 
 // -----------------------------------------------------------------------------
 // TinyML: trained model exported by ml/train.py (15 x 1-minute samples).

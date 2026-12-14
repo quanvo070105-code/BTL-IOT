@@ -12,7 +12,7 @@
 // Replace this with the real Wi-Fi MAC address of GH_NODE_01.
 // It must match the address configured on the greenhouse node.
 static constexpr uint8_t GH_NODE_MAC[6] = {
-    0x94, 0xE6, 0x86, 0x0D, 0xF0, 0x40
+    0xA4, 0xCB, 0x8F, 0xF2, 0x16, 0xBC
 };
 
 // FreeRTOS queue capacities.
