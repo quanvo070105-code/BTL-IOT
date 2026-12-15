@@ -149,6 +149,8 @@ void printHelp() {
     Serial.println("#   scenario stable|warming|cooling|hotdry|dark  (SIM mode only)");
     Serial.println("#   lcd on|off            enable/disable optional I2C LCD");
     Serial.println("#   status                print current state");
+    Serial.println("#   probe                 hardware check: ADC of A0/A1 + I2C scan (DHT20=0x38)");
+    Serial.println("#   out pump|fan|led on|off  drive an actuator locally (bench test)");
     Serial.println("#   help                  show this help");
 }
 
@@ -219,6 +221,36 @@ void handleConsoleLine(char* line) {
             gLcd.showStartup(gSensorSimulation ? "SIM DATA" : "Sensor mode");
         }
         Serial.println("# LCD enabled; connect a compatible 1602 I2C module first");
+    } else if (strcmp(line, "probe") == 0) {
+        analogReadResolution(12);
+        Serial.printf("# probe ADC: A0(GPIO%d)=%d  A1(GPIO%d)=%d  -> cover/uncover the light sensor;\n",
+                      GH_LIGHT_SENSOR_PIN, analogRead(GH_LIGHT_SENSOR_PIN),
+                      GH_LIGHT_SENSOR_ALT_PIN, analogRead(GH_LIGHT_SENSOR_ALT_PIN));
+        Serial.println("#   the pin whose value changes is the right GH_LIGHT_SENSOR_PIN");
+        Wire.begin(GH_I2C_SDA_PIN, GH_I2C_SCL_PIN);
+        Serial.print("# probe I2C:");
+        uint8_t found = 0;
+        for (uint8_t addr = 1; addr < 127; ++addr) {
+            Wire.beginTransmission(addr);
+            if (Wire.endTransmission() == 0) {
+                Serial.printf(" 0x%02X", addr);
+                ++found;
+            }
+        }
+        Serial.println(found ? "  (0x38 = DHT20, 0x27/0x3F = LCD)" : " none - check the I2C cable");
+    } else if (strncmp(line, "out ", 4) == 0) {
+        char dev[8] = {0};
+        char val[4] = {0};
+        if (sscanf(line + 4, "%7s %3s", dev, val) == 2 &&
+            (strcmp(val, "on") == 0 || strcmp(val, "off") == 0)) {
+            const bool on = strcmp(val, "on") == 0;
+            if (strcmp(dev, "pump") == 0) gGreenhouseRelays.setPump(on);
+            else if (strcmp(dev, "fan") == 0) gGreenhouseRelays.setFan(on);
+            else if (strcmp(dev, "led") == 0) gGreenhouseRelays.setLed(on);
+            else Serial.println("# Use: out pump|fan|led on|off");
+        } else {
+            Serial.println("# Use: out pump|fan|led on|off");
+        }
     } else if (strcmp(line, "lcd off") == 0) {
         gLcdEnabled = false;
         Serial.println("# LCD disabled");

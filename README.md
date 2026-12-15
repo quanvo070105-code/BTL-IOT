@@ -9,6 +9,7 @@ He thong nha kinh thong minh: 2 node Yolo UNO (ESP32-S3) + Sink Freenove ESP32-S
 | `firmware/` | Node nha kinh, Sink Node, node dat BLE | Nguoi A |
 | `gateway/` | Gateway Python (Serial <-> MQTT CoreIOT), fake_sink | Nguoi B |
 | `ml/` | Thu du lieu, train va export TinyML | Nguoi B |
+| `report/` | Bao cao LaTeX + code ve so do (build: `latexmk -pdf main.tex`) | Ca nhom |
 | `coreiot/` | File export dashboard, RuleChain | Nguoi B |
 | `shared/` | Dinh dang goi tin dung chung (sua phai bao ca nhom) | Ca hai |
 | `docs/evidence/` | Anh, log lam bang chung theo ma T/N | Ca hai |

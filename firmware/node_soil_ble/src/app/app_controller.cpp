@@ -34,6 +34,7 @@ void printHelp() {
     Serial.println("#   sim on|off     switch simulated or real ADC source");
     Serial.println("#   moisture 0..100  set simulated moisture percent (SIM mode only)");
     Serial.println("#   status         print current source/value");
+    Serial.println("#   probe          raw ADC of A0/A1 to find the soil sensor pin");
     Serial.println("#   help           show this help");
 }
 
@@ -56,6 +57,12 @@ void handleConsoleLine(char* line) {
         gSimulation = false;
         gPublishRequested = true;
         Serial.println("# SIM mode OFF; connect soil sensor to Yolo UNO A0 before expecting a meaningful value");
+    } else if (strcmp(line, "probe") == 0) {
+        analogReadResolution(12);
+        Serial.printf("# probe ADC: A0(GPIO%d)=%d  A1(GPIO%d)=%d  -> dip the probe in water;\n",
+                      SOIL_ADC_PIN, analogRead(SOIL_ADC_PIN),
+                      SOIL_ADC_ALT_PIN, analogRead(SOIL_ADC_ALT_PIN));
+        Serial.println("#   the pin whose value changes is the right SOIL_ADC_PIN; note dry/wet raw for calibration");
     } else if (strncmp(line, "moisture ", 9) == 0) {
         if (!gSimulation) {
             Serial.println("# moisture command is available only in SIM mode");
