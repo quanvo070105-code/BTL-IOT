@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <sdkconfig.h>
 
 // -----------------------------------------------------------------------------
 // Protocol / radio
@@ -28,6 +29,7 @@ static constexpr uint8_t GH_DHT20_I2C_ADDRESS = 0x38;
 
 // Light sensor: SIG -> A0 (GPIO1).
 static constexpr int GH_LIGHT_SENSOR_PIN = 1;   // A0
+static constexpr int GH_LIGHT_SENSOR_ALT_PIN = 2;  // A1 (only read by the `probe` command)
 static constexpr uint16_t GH_LIGHT_ADC_DARK_RAW = 0;
 static constexpr uint16_t GH_LIGHT_ADC_BRIGHT_RAW = 4095;
 static constexpr uint8_t GH_LIGHT_ADC_SAMPLES = 8;
@@ -60,21 +62,28 @@ enum class SimulationTrend : uint8_t {
 //
 // Dual-channel USB switching module:
 //   USB_OUTPUT1 -> D9  -> GPIO18 (currently unused)
-//   USB_OUTPUT2 -> D10 -> GPIO41 (the pump is plugged into USB_OUTPUT2)
+//   USB_OUTPUT2 -> D10 -> GPIO21 (the pump is plugged into USB_OUTPUT2)
 static constexpr int GH_USB_OUTPUT1_PIN = 18;   // D9
-static constexpr int GH_USB_OUTPUT2_PIN = 41;   // D10
+static constexpr int GH_USB_OUTPUT2_PIN = 21;   // D10
 static constexpr int GH_PUMP_RELAY_PIN = GH_USB_OUTPUT2_PIN;
 
 // Mini fan module: SIG -> D5 -> GPIO8.
 static constexpr int GH_FAN_RELAY_PIN = 8;      // D5
 
-// Use only the monochrome onboard LED confirmed by the user's test code.
-// Do not configure or initialize the RGB NeoPixel in this firmware setup.
-static constexpr int GH_LED_RELAY_PIN = 48;     // Monochrome onboard LED
+// Use only the monochrome onboard LED (D13 = GPIO48) confirmed by test code.
+// The onboard RGB NeoPixel (GPIO45) is not used in this firmware setup.
+static constexpr int GH_LED_RELAY_PIN = 48;     // D13, monochrome onboard LED
 
 // Enable the three configured outputs. All are active HIGH in the current
 // module examples/tested LED code: HIGH = ON, LOW = OFF.
+// The pins above exist only on the ESP32-S3 (Yolo UNO). On the classic-ESP32
+// `esp32dev` env GPIO6-11 are flash pins and GPIO48 does not exist, so the
+// outputs are disabled there and only the logical state is kept.
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
 #define GH_RELAYS_ENABLED            1
+#else
+#define GH_RELAYS_ENABLED            0
+#endif
 static constexpr bool GH_RELAY_ACTIVE_LOW = false;
 
 // -----------------------------------------------------------------------------

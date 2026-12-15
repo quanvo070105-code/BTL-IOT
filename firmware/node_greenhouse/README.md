@@ -58,24 +58,24 @@ node_greenhouse/
 
 ## 4. Đấu nối phần cứng (module OhStem trên Yolo UNO)
 
-Mỗi cổng Grove 4 chân của Yolo UNO mang **2 GPIO** (nhãn `D4 - D3` = GPIO7 / GPIO6). Module chỉ dùng 1 chân SIG, nên firmware xuất lệnh ra **cả 2 GPIO** của cổng; chân còn lại là NC trên module nên không ảnh hưởng.
+Mỗi đầu ra chỉ dùng **1 GPIO**. Chân cấu hình trong `include/common/app_config.h`.
 
 | Thiết bị | Module | Cổng trên Yolo UNO | GPIO |
 |---|---|---|---|
 | Nhiệt độ/độ ẩm | DHT20 (I2C, 0x38) | Cổng **đỏ** I2C bất kỳ | SDA 11 / SCL 12 |
 | Ánh sáng | Light Sensor (analog) | Cổng **vàng** `A1 - A0` | 1 (A0), dự phòng 2 (A1) |
-| Quạt | Mini fan (transistor, mức HIGH = chạy) | Cổng **trắng** `D4 - D3` | 6 + 7 |
-| Bơm | Module USB output + bơm mini USB | Cổng **trắng** `D6 - D5` | 8 + 9 |
-| Đèn | RGB LED 4 × WS2812 (NeoPixel) | Cổng **trắng** `D8 - D7` | 10 + 17 |
+| Quạt | Mini fan (mức HIGH = chạy) | Cổng **trắng** `D6 - D5`, SIG = D5 | 8 |
+| Bơm | Module đóng ngắt USB 2 kênh, bơm cắm ở **USB_OUTPUT2** | Cổng **trắng** `D10 - D9` | 21 (D10, bơm); 18 (D9, USB_OUTPUT1, không dùng) |
+| Đèn | LED đơn sắc onboard (không dùng NeoPixel GPIO45) | D13 trên board | 48 |
 | LCD 1602 | Tùy chọn, mặc định tắt | Cổng đỏ I2C | 0x27 |
 
 Kiểm tra nhanh sau khi nạp (Serial Monitor 115200):
 
 1. `probe`: in giá trị ADC của A0/A1 và quét I2C. Phải thấy `0x38` (DHT20). Che/mở cảm biến ánh sáng: chân nào đổi giá trị là chân đúng; nếu là A1 thì sửa `GH_LIGHT_SENSOR_PIN = 2`.
-2. `out fan on`, `out pump on`, `out led on` rồi `... off`: quạt quay, bơm chạy, 4 LED sáng tím (grow light).
+2. `out fan on`, `out pump on`, `out led on` rồi `... off`: quạt quay, bơm chạy, LED onboard sáng.
 3. `sim off`: chuyển sang đọc cảm biến thật. Ghi lại giá trị ADC khi che tối / chiếu sáng để chỉnh `GH_LIGHT_ADC_DARK_RAW` và `GH_LIGHT_ADC_BRIGHT_RAW`.
 
-Màu/độ sáng LED: `GH_LED_COLOR_R/G/B`, `GH_LED_BRIGHTNESS`. Tắt toàn bộ đầu ra (chỉ giữ trạng thái logic): `GH_RELAYS_ENABLED 0`. Trên env `esp32dev` đầu ra tự tắt vì GPIO6-11 của ESP32 thường là chân flash.
+Trên env `esp32dev` đầu ra tự tắt (`GH_RELAYS_ENABLED 0`) vì GPIO6-11 của ESP32 thường là chân flash và không có GPIO48.
 
 ## 5. Build / Upload
 

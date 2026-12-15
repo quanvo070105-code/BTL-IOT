@@ -80,17 +80,17 @@ def arrow(y,label,direction='out',ytarget=None):
     ax.text((bx+bw+mx)/2,(y+yt)/2+0.07,label,ha='center',va='bottom',fontsize=10,color='#333',
             bbox=dict(fc='white',ec='none',pad=0.5))
 RED='#f6d4d4'; YEL='#fbf1c7'; GRY='#f0f0f0'; BLU='#e9f0fc'
-ys=board(9.2,'YoloUNO #1 — Greenhouse Node',[('Red I2C port  ·  SDA 11 / SCL 12',RED),('Yellow port A1-A0  ·  GPIO2 / GPIO1',YEL),
-     ('White port D4-D3  ·  GPIO7 / GPIO6',GRY),('White port D6-D5  ·  GPIO9 / GPIO8',GRY),('White port D8-D7  ·  GPIO17 / GPIO10',GRY),('USB-C  ·  5 V + Serial console',BLU)])
+ys=board(9.2,'YoloUNO #1 — Greenhouse Node',[('Red I2C port  ·  SDA 11 / SCL 12',RED),('Yellow port A1-A0  ·  SIG A0 = GPIO1',YEL),
+     ('White port D6-D5  ·  SIG D5 = GPIO8',GRY),('White port D10-D9  ·  GPIO21 / GPIO18',GRY),('Onboard LED  ·  D13 = GPIO48',GRY),('USB-C  ·  5 V + Serial console',BLU)])
 mods=[('DHT20','temperature / humidity, I2C 0x38','#c0392b','Grove I2C (SDA, SCL)'),
       ('Light Sensor (OhStem)','photoresistor, analog SIG','#b8860b','SIG → GPIO1 (A0)'),
-      ('Mini Fan module','DC motor + transistor, HIGH = on','#2b5d66','GPIO6 + GPIO7 → SIG'),
-      ('USB output module + pump','5 V mini pump, HIGH = on','#2b5d66','GPIO8 + GPIO9 → SIG'),
-      ('RGB LED module','4 × WS2812 (NeoPixel)','#2b5d66','GPIO10 + GPIO17 → DIN'),
+      ('Mini Fan module (OhStem)','DC motor + transistor, HIGH = on','#2b5d66','GPIO8 (D5) → SIG'),
+      ('USB switching module + pump','pump on USB_OUTPUT2; OUTPUT1 unused','#2b5d66','GPIO21 (D10) → OUT2'),
+      ('Onboard LED (grow light)','single-colour LED, built into the board','#2b5d66','GPIO48 (on board)'),
       ('PC (IoT Gateway)','USB power and Serial monitor','#2f5fa8','USB cable')]
-for y,(t,s,c,l) in zip(ys,mods):
-    module(y,t,s,c); arrow(y,l)
-ys2=board(2.95,'YoloUNO #2 — Soil Node',[('Yellow port A1-A0  ·  GPIO2 / GPIO1',YEL),('USB-C  ·  5 V power',BLU)])
+for y,(t,s_,c,l) in zip(ys,mods):
+    module(y,t,s_,c); arrow(y,l)
+ys2=board(2.95,'YoloUNO #2 — Soil Node',[('Yellow port A1-A0  ·  SIG A0 = GPIO1',YEL),('USB-C  ·  5 V power',BLU)])
 module(ys2[0],'Moisture Sensor (OhStem)','resistive probe, analog SIG','#b8860b'); arrow(ys2[0],'SIG → GPIO1 (A0)')
 module(ys2[1],'USB power bank / PC','5 V supply','#2f5fa8'); arrow(ys2[1],'USB cable')
 ax.plot([0.2,W-0.1],[3.38,3.38],color='#bbbbbb',lw=1,ls=(0,(4,3)))

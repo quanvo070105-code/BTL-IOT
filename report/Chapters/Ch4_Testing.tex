@@ -52,5 +52,5 @@ Tests were run indoors on a desk. The Greenhouse Node and the Soil Node were pla
   \item The first version of the RuleChain used the old AI label \texttt{hot\_dry}. After the protocol moved to v2 (cooling/stable/warming), the chain was rewritten. It was also not connected to the Root Rule Chain, so automation never ran until the \textit{Post telemetry} link was added (found with the debug events).
   \item One pipe cannot carry commands back down to a simulated serial port, so the simulator was changed to a TCP server read through \texttt{serial\_for\_url}.
   \item The first model scored below the baseline because inverse class weighting over-predicted warming. Square-root weighting and a larger, time-ordered training split fixed this.
-  \item The output pins of the original firmware (GPIO15) were not on any YoloUNO port and the LED module is a WS2812 strip, not a relay. The pin map was rebuilt from the board pinout and a NeoPixel driver was added.
+  \item The output pins of the original firmware (GPIO15) were not on any YoloUNO port. The pin map was rebuilt from the board pinout and the OhStem module guides: fan on D5 (GPIO8), pump on USB\_OUTPUT2 of the USB switching module (D10, GPIO21) and the onboard LED on D13 (GPIO48). An external RGB LED module was tried first but dropped to keep one simple ON/OFF output per actuator.
 \end{itemize}

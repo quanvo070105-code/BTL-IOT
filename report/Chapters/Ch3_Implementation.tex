@@ -1,11 +1,11 @@
 \section{System Implementation}
 \subsection{Hardware and Wiring Diagrams}
-All sensors and actuators are OhStem Grove-style modules (Figure 3.1) that plug into the 4-pin ports of the YoloUNO \cite{OHSTEM}. Each port carries two GPIOs (for example port \textit{D4-D3} = GPIO7/GPIO6), and a module uses only one signal line. The firmware therefore drives \textbf{both} GPIOs of an output port; the unused pin is not connected on the module, so this is harmless and makes the wiring independent of which pin the module uses. The pin map is in Figure 3.2 and \texttt{firmware/node\_greenhouse/include/common/app\_config.h}.
+The sensors, the fan and the USB switching module are OhStem Grove-style modules (Figure 3.1) that plug into the 4-pin ports of the YoloUNO \cite{OHSTEM}. Each port carries two GPIOs (for example port \textit{D6-D5} = GPIO9/GPIO8), and each output uses exactly one of them: the fan signal is D5 (GPIO8), and the pump is plugged into output 2 of the 2-channel USB switching module, which is controlled by D10 (GPIO21) on port \textit{D10-D9}. Output 1 (D9, GPIO18) is unused and held off. The grow light is the single-colour LED built into the board on D13 (GPIO48); the onboard RGB NeoPixel (GPIO45) is not used. The pin map is in Figure 3.2 and \texttt{firmware/node\_greenhouse/include/common/app\_config.h}.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=1.00\linewidth]{Images/fig3_modules.jpg}
-\caption*{Figure 3.1: OhStem modules used: moisture sensor, light sensor, mini fan, RGB LED (4 × WS2812), USB output module with pump}
+\caption*{Figure 3.1: OhStem modules used: moisture sensor, light sensor, mini fan, 2-channel USB switching module with pump}
 \end{figure}
 
 \begin{figure}[H]
@@ -32,7 +32,7 @@ typedef struct __attribute__((packed)) {
 \subsubsection{Greenhouse Node (T04, T06)}
 \textbf{Main loop.} Every 5 s the node reads the DHT20 and the light sensor (or the simulator), averages the samples into 1-minute buckets for the model, runs one TinyML inference per minute, and sends a \texttt{TelemetryMsg} by ESP-NOW to the Sink MAC. Received \texttt{CmdMsg} frames are accepted only from the configured Sink MAC. They are de-duplicated by sequence number: a retransmitted command gets the previous ACK again without toggling the relay twice. The node replies with an \texttt{AckMsg} that contains the new state bits. As a \textbf{fail-safe}, the pump is switched off if no packet has been received from the Sink for 60 s.
 
-\textbf{Actuators.} The fan and the USB pump module are driven HIGH = on. The RGB LED module consists of 4 WS2812 LEDs driven with the Adafruit NeoPixel library and lights in a magenta ‘grow-light’ colour. Outputs are enabled only when the build target is the ESP32-S3, because on a classic ESP32 GPIO6–11 are flash pins.
+\textbf{Actuators.} All three outputs are plain ON/OFF GPIO signals, HIGH = on: the fan on GPIO8, the pump on GPIO21 (USB\_OUTPUT2) and the onboard LED on GPIO48. Each pin is set to its OFF level before it is switched to output mode, so nothing turns on during boot. Outputs are enabled only when the build target is the ESP32-S3, because on a classic ESP32 GPIO6–11 are flash pins and GPIO48 does not exist.
 
 \textbf{Serial console} (115200 bit/s) for testing and for the demo: \texttt{sim on|off}, \texttt{scenario stable|warming|cooling|hotdry|dark}, \texttt{status}, \texttt{probe} (ADC of A0/A1 and an I2C scan that must show 0x38 for the DHT20) and \texttt{out pump|fan|led on|off}.
 
